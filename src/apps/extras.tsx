@@ -7,6 +7,7 @@ import {
 } from "@/lib/data";
 import { Box, Btn, Fld, Page, Table, Tag, Tile, Who } from "./kit";
 import type { Ctx } from "./scope";
+import { toUrdu } from "./urdu";
 
 /* ---------- Student: today ---------- */
 export function StudentToday({ c }: { c: Ctx }) {
@@ -165,40 +166,7 @@ export const WaNote = ({ c }: { c: Ctx }) => {
   return <p className="tiny muted wa-note"><MessageCircle size={13} /> Important alerts also come on WhatsApp to {p.phone}.</p>;
 };
 
-/* ---------- Urdu: menus, tabs, headings and buttons ---------- */
-const UR: Record<string, string> = {
-  "Aaj": "آج", "Today": "آج", "Overview": "جائزہ", "School": "اسکول", "Teachers": "اساتذہ", "Students": "طلبہ", "Parents": "والدین", "Reports": "رپورٹس", "Settings": "ترتیبات",
-  "My class": "میری کلاس", "Me": "میں", "Learning": "پڑھائی", "Fees": "فیس", "Talk": "بات کریں", "Feedback": "رائے", "Children": "بچے", "Homework": "ہوم ورک", "Tests": "ٹیسٹ",
-  "Red flags": "انتباہ", "Support": "مدد", "Activities": "سرگرمیاں", "Messages": "پیغامات", "Meetings": "ملاقاتیں", "Meeting log": "ملاقاتوں کا ریکارڈ", "Requests": "درخواستیں",
-  "Progress": "پیش رفت", "Attendance": "حاضری", "Competitions": "مقابلے", "Behaviour": "رویّہ", "Timetable and leave": "ٹائم ٹیبل اور چھٹی", "Extra classes": "اضافی کلاسیں",
-  "My performance": "میری کارکردگی", "Pending tasks": "باقی کام", "Timetable": "ٹائم ٹیبل", "Performance": "کارکردگی", "Records": "ریکارڈ", "Support plans": "معاونتی منصوبے",
-  "Exams": "امتحانات", "Queries": "سوالات", "Meetings and visits": "ملاقاتیں اور دورے", "KPIs": "کارکردگی کے اشاریے", "Admissions": "داخلے", "Results": "نتائج",
-  "Branch comparison": "برانچوں کا موازنہ", "KPIs and alerts": "اشاریے اور انتباہ", "Audit trail": "تبدیلیوں کا ریکارڈ", "WhatsApp": "واٹس ایپ",
-  "Needs you now": "ابھی آپ کی ضرورت ہے", "Record something": "کچھ درج کریں", "Coming up": "آنے والا", "Updates": "تازہ خبریں", "Today's timetable": "آج کا ٹائم ٹیبل",
-  "Yesterday in class": "کل کلاس میں", "Well done": "شاباش", "Fees due": "واجب الادا فیس", "Nothing due": "کچھ واجب نہیں", "Attendance this month": "اس مہینے کی حاضری", "Class": "کلاس",
-  "Switch role": "کردار بدلیں", "Reset demo data": "ڈیمو دوبارہ شروع کریں", "View website": "ویب سائٹ دیکھیں",
-  "Approve": "منظور", "Decline": "نامنظور", "Remind": "یاد دہانی", "Verify": "تصدیق", "Reject": "رد کریں", "Assign cover": "متبادل استاد لگائیں", "Open": "کھولیں",
-  "Call parents": "والدین کو کال", "Counselling": "کونسلنگ", "Teacher": "استاد", "Save attendance": "حاضری محفوظ کریں", "All present": "سب حاضر",
-  "Present": "حاضر", "Late": "دیر سے", "Absent": "غیر حاضر", "In": "موجود", "Done": "مکمل", "Missing": "نامکمل", "Paid": "ادا شدہ", "Due": "واجب", "Overdue": "تاخیر",
-  "Send daily reports": "روزانہ رپورٹ بھیجیں", "Mark checked": "چیک ہو گیا", "Set new homework": "نیا ہوم ورک دیں", "Send anonymously": "نام کے بغیر بھیجیں",
-  "Register interest": "دلچسپی درج کریں", "Pay with": "ادائیگی کا طریقہ", "All vouchers": "تمام واؤچر", "Send to the school": "اسکول کو بھیجیں", "New request": "نئی درخواست",
-  "Your requests": "آپ کی درخواستیں", "Booked": "طے شدہ", "Absences": "غیر حاضریاں", "Last 20 school days": "پچھلے ۲۰ اسکول کے دن", "In class": "کلاس میں",
-  "Calendar of deadlines": "آخری تاریخوں کا کیلنڈر", "Website": "ویب سائٹ", "Certificate": "سرٹیفکیٹ", "Print or save as PDF": "پرنٹ یا پی ڈی ایف",
-  "Lesson": "سبق", "Taught: everyone met the objectives": "پڑھا دیا: سب نے مقصد پورا کیا", "Some children did not": "کچھ بچوں نے نہیں کیا",
-};
-const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/^Good morning, (.+)$/, (m) => `صبح بخیر، ${m[1]}`],
-  [/^Assalam o alaikum, (.+)$/, (m) => `السلام علیکم، ${m[1]}`],
-  [/^Hi (.+)!$/, (m) => `السلام علیکم ${m[1]}!`],
-  [/^Pay (Rs [\d,]+)$/, (m) => `${m[1]} ادا کریں`],
-];
-function urdu(t: string) {
-  const k = t.trim();
-  if (!k) return null;
-  if (UR[k]) return t.replace(k, UR[k]);
-  for (const [re, f] of PATTERNS) { const m = k.match(re); if (m) return t.replace(k, f(m)); }
-  return null;
-}
+/* ---------- Urdu for every screen (translations in urdu.ts); the page turns right-to-left ---------- */
 const LKEY = "ep.lang";
 export function useUrdu() {
   const [ur, setUr] = useState(false);
@@ -215,16 +183,30 @@ export function UrduLayer({ on }: { on: boolean }) {
     const run = (node: Node) => {
       const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
       for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
-        if (orig.has(n) || n.parentElement?.closest("input,textarea,select,.no-ur")) continue;
-        const u = urdu(n.data);
-        if (u) { orig.set(n, n.data); n.data = u; }
+        const el = n.parentElement;
+        if (orig.has(n) || el?.closest("input,textarea,.no-ur")) continue;
+        const u = toUrdu(n.data);
+        if (!u) continue;
+        if (el instanceof HTMLOptionElement && !el.hasAttribute("value")) el.setAttribute("value", n.data);
+        orig.set(n, n.data); n.data = u;
       }
     };
-    run(root);
+    const attrs = new Map<Element, string>();
+    const ph = (node: Node) => {
+      if (!(node instanceof Element)) return;
+      node.querySelectorAll("[placeholder]").forEach((e) => {
+        if (attrs.has(e)) return;
+        const v = e.getAttribute("placeholder")!, eg = v.startsWith("e.g. "), u = toUrdu(eg ? v.slice(5) : v);
+        if (u) { attrs.set(e, v); e.setAttribute("placeholder", (eg ? "مثلاً " : "") + u); }
+      });
+    };
+    const runAll = (node: Node) => { run(node); ph(node); };
+    runAll(root);
     root.classList.add("ur-on");
-    const mo = new MutationObserver((list) => { mo.disconnect(); for (const m of list) { if (m.type === "characterData" && m.target instanceof Text) { orig.delete(m.target); run(m.target.parentNode ?? root); } m.addedNodes.forEach((x) => run(x)); } mo.observe(root, { subtree: true, childList: true, characterData: true }); });
+    root.setAttribute("dir", "rtl");
+    const mo = new MutationObserver((list) => { mo.disconnect(); for (const m of list) { if (m.type === "characterData" && m.target instanceof Text) { orig.delete(m.target); run(m.target.parentNode ?? root); } m.addedNodes.forEach((x) => runAll(x)); } mo.observe(root, { subtree: true, childList: true, characterData: true }); });
     mo.observe(root, { subtree: true, childList: true, characterData: true });
-    return () => { mo.disconnect(); orig.forEach((v, n) => { n.data = v; }); root.classList.remove("ur-on"); };
+    return () => { mo.disconnect(); orig.forEach((v, n) => { n.data = v; }); attrs.forEach((v, e) => e.setAttribute("placeholder", v)); root.classList.remove("ur-on"); root.removeAttribute("dir"); };
   }, [on]);
   return null;
 }

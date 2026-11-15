@@ -603,3 +603,4 @@ a.callout:hover { border-color: var(--sun); }
 .topbar .lang button.on { background: var(--ink); color: var(--white); }
 .app.ur-on { font-family: var(--font-body), var(--font-urdu), sans-serif; }
 @media (max-width: 560px) { .hide-s { display: none; } }
+.rule span.acts { display: flex; align-items: center; gap: 6px; }
