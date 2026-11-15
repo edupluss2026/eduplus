@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { BookOpenCheck, CheckCircle2, ClipboardCheck, FileScan, MessageSquare, Send } from "lucide-react";
-import { addDays, klass, markAttendance, mutate, nice, recordLesson, sendReports, todayMark, uid, type Lesson, type Mark } from "@/lib/data";
+import { BellRing, BookOpenCheck, CheckCircle2, ClipboardCheck, FileScan, MessageSquare, Send } from "lucide-react";
+import { addDays, checkHomework, klass, markAttendance, todaySlots, mutate, nice, recordLesson, sendReports, todayMark, uid, type Lesson, type Mark } from "@/lib/data";
 import { Box, Btn, Fld, Page, Table, Tag, Who } from "./kit";
 import { flagsFor, type Ctx } from "./scope";
 
@@ -45,6 +45,11 @@ function LessonRecord({ c, l }: { c: Ctx; l: Lesson }) {
       </div>
       {l.status === "taught" && !open ? (
         <span className="small muted">{counts.yes} met the objectives · {counts.partly} partly · {counts.no} not yet. <button className="b" onClick={() => setOpen(true)}>Change</button></span>
+      ) : !open ? (
+        <div className="acts">
+          <Btn kind="ink" onClick={() => recordLesson(l.id, Object.fromEntries(kids.map((s) => [s.id, "yes"])))}><BookOpenCheck size={16} /> Taught: everyone met the objectives</Btn>
+          <Btn onClick={() => setOpen(true)}>Some children did not</Btn>
+        </div>
       ) : (
         <>
           <p className="tiny muted">Everyone starts as met. Change only the children who did not, so the record takes a minute.</p>
@@ -71,18 +76,37 @@ export function TeacherToday({ c }: { c: Ctx }) {
   const left = test ? test.reviews.filter((r) => r.final === undefined).length : 0;
   const flags = flagsFor(c).filter((f) => f.status !== "Resolved" && f.status !== "Dismissed");
   const unread = d.threads.filter((t) => t.staffId === c.s.id && t.msgs[t.msgs.length - 1]?.from === "parent").length;
+  const unchecked = d.homework.filter((h) => h.classId === classId && h.due < d.today && !h.checked);
+  const cover = todaySlots(d, k.campusId).filter((s) => s.cover === c.s.id);
   return (
     <Page title={`Good morning, ${c.myName.split(" ")[0]}`} sub={`${k.name} · ${k.room} · ${nice(d.today, { weekday: "long", day: "numeric", month: "long" })}`}>
+      <nav className="steps" aria-label="Today's steps">
+        {([["att", "Attendance", marked], ["lesson", "Lesson", taught], ["hw", "Homework", !unchecked.length], ["report", "Reports", sent]] as [string, string, boolean][]).map(([k, l, ok], i, all) => (
+          <a key={k} href={`#${k}`} className={ok ? "done" : all.slice(0, i).every((x) => x[2]) ? "now" : ""}><i>{ok ? "✓" : i + 1}</i>{l}</a>
+        ))}
+      </nav>
+      {d.nudges.some((n) => n.staffId === c.s.id && n.at === d.today) && (
+        <div className="callout warm"><BellRing size={17} /><span className="grow"><b>From your principal today</b>
+          <ul className="nudges">{d.nudges.filter((n) => n.staffId === c.s.id && n.at === d.today).map((n) => <li key={n.id}>{n.text}</li>)}</ul>
+        </span></div>
+      )}
       <div className="grid3">
         {test && <Link href={`/app/exams/${test.id}`} className="item"><span className="ic warn"><FileScan size={17} /></span><span className="grow"><b>{left ? `${left} answers need your check` : "Ready to release"}</b><small>{test.title}: the AI marked the rest</small></span></Link>}
         <Link href="/app/flags" className="item"><span className="ic bad"><ClipboardCheck size={17} /></span><span className="grow"><b>{flags.length} flags for your class</b><small>Attendance, homework and learning</small></span></Link>
         <Link href="/app/messages" className="item"><span className="ic"><MessageSquare size={17} /></span><span className="grow"><b>{unread} parent messages waiting</b><small>Reply from your phone</small></span></Link>
       </div>
-      <Attendance key={String(marked)} c={c} classId={classId} />
-      <Box title="2. What was taught">
+      <div id="att"><Attendance key={String(marked)} c={c} classId={classId} /></div>
+      <Box title={<span id="lesson">2. What was taught</span>}>
         <div className="list">{lessons.map((l) => <LessonRecord key={l.id + l.status} c={c} l={l} />)}</div>
       </Box>
-      <Box title="3. Daily reports to parents">
+      <Box title={<span id="hw">3. Homework</span>} action={<Link className="b-btn line sm" href="/app/homework">Set new homework</Link>}>
+        {unchecked.length ? (
+          <div className="list">{unchecked.map((h) => (
+            <div key={h.id} className="item"><span className="grow"><b>{h.subject}: {h.title}</b><small>Due {nice(h.due)} · {Object.values(h.subs).filter((x) => x === "missing").length} missing</small></span><Btn sm kind="ink" onClick={() => checkHomework(h.id)}>Mark checked</Btn></div>
+          ))}</div>
+        ) : <div className="callout"><CheckCircle2 size={17} /><span>All homework past its due date is checked.</span></div>}
+      </Box>
+      <Box title={<span id="report">4. Daily reports to parents</span>}>
         {sent ? (
           <div className="callout"><CheckCircle2 size={17} /><span>Sent to {d.students.filter((s) => s.classId === classId).length} parents with a home activity each. Sign in as the parent to see Ayesha&apos;s report.</span></div>
         ) : (
@@ -128,6 +152,7 @@ export function HomeworkPage({ c }: { c: Ctx }) {
           ["Due", (h) => nice(h.due)],
           ["Done", (h) => { const v = Object.values(h.subs); return `${v.filter((x) => x === "done" || x === "late").length} of ${v.length}`; }],
           ["Missing", (h) => { const n = Object.values(h.subs).filter((x) => x === "missing").length; return n ? <Tag t={`${n} missing`} tone="bad" /> : ""; }],
+          ["Checked", (h) => h.due >= d.today ? <span className="tiny muted">After the due date</span> : h.checked ? <Tag t="Checked" tone="ok" /> : <Btn sm kind="ink" onClick={(e) => { e.stopPropagation(); checkHomework(h.id); }}>Mark checked</Btn>],
         ]} />
       </Box>
       {sh && (

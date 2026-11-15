@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Info, ShieldAlert } from "lucide-react";
-import { addDays, campus, nice, student, updateFlag, type FlagCat, type FlagStatus } from "@/lib/data";
+import { ArrowLeft, Gavel, Info, ShieldAlert } from "lucide-react";
+import { addDays, campus, closeFlag, decide, klass, nice, staffOf, student, updateFlag, type FlagCat, type FlagStatus } from "@/lib/data";
 import { Box, Btn, Fld, Page, Table, Tabs, Tag } from "./kit";
 import { flagsFor, type Ctx } from "./scope";
 
-const CATS: (FlagCat | "All")[] = ["All", "Academic", "Attendance", "Fees", "Homework", "Wellbeing", "Parent service", "Teacher operations"];
+const CATS: (FlagCat | "All")[] = ["All", "Academic", "Attendance", "Homework", "Teacher operations", "School operations", "Parent service", "Admissions", "Fees", "Wellbeing"];
 
 export function Flags({ c, cat }: { c: Ctx; cat?: string }) {
   const { d } = c;
@@ -26,7 +26,8 @@ export function Flags({ c, cat }: { c: Ctx; cat?: string }) {
           ["Signal", (f) => <span><b>{f.title}</b><br /><span className="tiny muted">{f.evidence[0]}</span></span>],
           ["Type", (f) => <Tag t={f.cat} />],
           ["Campus", (f) => campus(d, f.campusId).name],
-          ["Owner", (f) => f.owner],
+          ["Responsible", (f) => f.owner],
+          ["Identified", (f) => nice(f.created)],
           ["Due", (f) => f.due < d.today && show === "Open" ? <Tag t={`${nice(f.due)} late`} tone="bad" /> : nice(f.due)],
           ["Status", (f) => <span className="acts"><Tag t={f.status} />{!f.verified && <span className="tiny muted">signal</span>}</span>],
         ]} />
@@ -58,11 +59,30 @@ export function FlagDetail({ c, id }: { c: Ctx; id: string }) {
         </Box>
         <Box title="Ownership">
           <div className="kv"><span>Status</span><b><Tag t={f.status} /></b></div>
-          <div className="kv"><span>Owner</span><b>{f.owner}</b></div>
+          <div className="kv"><span>Responsible</span><b>{f.owner}</b></div>
+          <div className="kv"><span>Identified</span><b>{nice(f.created)}</b></div>
+          <div className="kv"><span>Action required</span><b>{f.action ?? "Review the evidence"}</b></div>
+          {f.taken && <div className="kv"><span>Action taken</span><b>{f.taken}</b></div>}
+          {f.closedOn && <div className="kv"><span>Closed on</span><b>{nice(f.closedOn)}</b></div>}
           <div className="kv"><span>Due</span><b>{nice(f.due, { weekday: "short", day: "numeric", month: "short" })}{f.due < d.today && !closed ? " (late)" : ""}</b></div>
           <div className="kv"><span>Next step</span><b>{f.status === "New" ? "Review the evidence" : f.status === "In review" ? "Agree an action or close" : f.status === "Action planned" ? "Check the action worked" : "None"}</b></div>
         </Box>
       </div>
+      {!closed && s && f.cat === "Homework" && f.status !== "Action planned" && (c.role === "principal" || c.role === "office") && (() => {
+        const teacher = staffOf(d, klass(d, s.classId).teacherId);
+        const first = s.name.split(" ")[0];
+        const opts: [string, string, string, string | undefined][] = [
+          ["Talk to the class teacher", `Teacher to follow up on ${first}'s missing homework`, teacher.name, undefined],
+          ["Call the parents", `Principal to call the parents about ${first}'s homework`, c.myName, `The principal will call you about ${first}'s missing homework this week.`],
+          ["Arrange counselling", `Counselling session for ${first} with the wellbeing lead`, "Dr Rabia Naqvi", `We have arranged a short counselling session for ${first}. We will share how it went.`],
+        ];
+        return (
+          <Box title={<span className="acts"><Gavel size={18} /> Principal&apos;s decision</span>}>
+            <p className="small muted">Repeated missing homework is not just a record. Choose who acts, and the system tracks it until it is closed.</p>
+            <div className="acts">{opts.map(([label, action, owner, tell]) => <Btn key={label} kind="ink" onClick={() => decide(f.id, c.myName, action, owner, tell)}>{label}</Btn>)}</div>
+          </Box>
+        );
+      })()}
       {!closed && (
         <Box title="Act on it">
           <div className="form">
@@ -72,7 +92,7 @@ export function FlagDetail({ c, id }: { c: Ctx; id: string }) {
             </Fld>
           </div>
           <div className="acts">
-            {NEXT[f.status].map((st) => <Btn key={st} kind={st === "Resolved" ? "ok" : "ink"} onClick={() => act(st, st === "In review" ? "Reviewed the evidence." : st === "Action planned" ? "Action agreed." : "Closed after follow-up.")}>{st === "In review" ? "Confirm and review" : st === "Action planned" ? "Action planned" : "Mark resolved"}</Btn>)}
+            {NEXT[f.status].map((st) => <Btn key={st} kind={st === "Resolved" ? "ok" : "ink"} onClick={() => st === "Resolved" ? (note.trim() ? (closeFlag(f.id, c.myName, note.trim()), setNote("")) : alert("Write the action taken in the note, then close.")) : act(st, st === "In review" ? "Reviewed the evidence." : st === "Action planned" ? "Action agreed." : "Closed after follow-up.")}>{st === "In review" ? "Confirm and review" : st === "Action planned" ? "Action planned" : "Mark resolved"}</Btn>)}
             {owner && <Btn onClick={() => { updateFlag(f.id, c.myName, { owner, due: addDays(d.today, 2) }, note.trim() || `Handed to ${owner}.`); setOwner(""); setNote(""); }}>Hand over</Btn>}
             <Btn onClick={() => { if (!note.trim()) return alert("Add a short reason before dismissing."); act("Dismissed", note); }}>Dismiss with reason</Btn>
           </div>

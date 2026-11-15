@@ -1,16 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Building2, Calculator, GraduationCap, HeartHandshake, Home, School, Sprout } from "lucide-react";
+import { ArrowRight, Backpack, Building2, Calculator, ClipboardCheck, GraduationCap, HeartHandshake, Home, School, Sprout } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { DEMO, setSession, type Role } from "@/lib/data";
 
 const ROLES: { role: Role; Icon: typeof Home; title: string; who: string; does: string; hot?: boolean }[] = [
-  { role: "office", Icon: Building2, title: "Head office", who: "Amna Rehman, network director", does: "Three campuses on one screen: fees, attendance, results and red flags.", hot: true },
-  { role: "principal", Icon: School, title: "Principal", who: "Kashif Javed, Gulberg Campus", does: "Today's campus, classes not marked, overdue actions." },
-  { role: "teacher", Icon: GraduationCap, title: "Class teacher", who: "Sadia Anwar, Class 6-A Maths", does: "Attendance, lesson record, AI-marked papers and daily reports.", hot: true },
+  { role: "office", Icon: Building2, title: "Head office", who: "Amna Rehman, network director", does: "Every KPI across three campuses, what is escalated, and the settings.", hot: true },
+  { role: "principal", Icon: School, title: "Principal", who: "Kashif Javed, Gulberg Campus", does: "One list of what needs you today: cover, leave, red flags, teachers.", hot: true },
+  { role: "coordinator", Icon: ClipboardCheck, title: "Coordinator", who: "Rizwana Kausar, Gulberg Campus", does: "Attendance, homework checking and teacher records for the campus." },
+  { role: "teacher", Icon: GraduationCap, title: "Class teacher", who: "Sadia Anwar, Class 6-A Maths", does: "Today in four steps: attendance, lesson, homework, reports.", hot: true },
   { role: "montessori", Icon: Sprout, title: "Montessori teacher", who: "Hina Aslam, Montessori M1", does: "A flexible day plan, milestone observations and next week's supplies." },
   { role: "parent", Icon: Home, title: "Parent", who: "Fatima Raza, mother of Ayesha and Ibrahim", does: "Today's report in English or Urdu, results, fees and messages.", hot: true },
+  { role: "student", Icon: Backpack, title: "Student", who: "Ayesha Raza, Class 6-A", does: "Today's timetable, homework, tests, results and competitions." },
   { role: "accounts", Icon: Calculator, title: "Accounts", who: "Imran Shah, accounts officer", does: "Vouchers, overdue fees, reminders and payments." },
   { role: "inclusion", Icon: HeartHandshake, title: "Inclusion lead", who: "Dr Rabia Naqvi", does: "Restricted support plans and wellbeing concerns." },
 ];

@@ -2,18 +2,19 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Bell, CalendarCheck, CheckCircle2, CreditCard, Info } from "lucide-react";
-import { MILESTONES, addDays, attRate, klass, level, maxOf, mutate, nice, payVoucher, pct, reportFor, rs, staffOf, status, total, uid, type Db, type Student } from "@/lib/data";
+import { MILESTONES, QUARTER, addDays, attRate, klass, level, maxOf, mutate, nice, payVoucher, pct, reportFor, rs, staffOf, status, total, uid, type Db, type Student } from "@/lib/data";
 import { Bar, Box, Btn, Fld, Page, Table, Tag, Tile, initials } from "./kit";
 import { Dots } from "./students";
+import { WaNote } from "./extras";
 import type { Ctx } from "./scope";
 
 /* Older children first, so the parent opens on the child with the most to read. */
 const kidsOf = (c: Ctx) => c.d.students.filter((s) => c.studentIds.has(s.id)).sort((a, b) => Number(klass(c.d, a.classId).grade === "M1") - Number(klass(c.d, b.classId).grade === "M1"));
 
-function Kids({ kids, value, onChange }: { kids: Student[]; value: string; onChange: (id: string) => void }) {
+export function Kids({ kids, value, onChange }: { kids: Student[]; value: string; onChange: (id: string) => void }) {
   return <div className="kids">{kids.map((s) => <button key={s.id} className={s.id === value ? "on" : ""} onClick={() => onChange(s.id)}><span className="av">{initials(s.name)}</span>{s.name.split(" ")[0]}</button>)}</div>;
 }
-function useKid(c: Ctx) {
+export function useKid(c: Ctx) {
   const kids = kidsOf(c);
   const [id, setId] = useState(kids[0]?.id ?? "");
   return { kids, kid: kids.find((s) => s.id === id) ?? kids[0], setId };
@@ -66,11 +67,22 @@ export function ParentToday({ c }: { c: Ctx }) {
   return (
     <Page title={`Assalam o alaikum, ${c.myName.split(" ")[0]}`} sub={`${kids.length} children at ${d.campuses.find((x) => x.id === kid.campusId)!.name}`}>
       <Kids kids={kids} value={kid.id} onChange={setId} />
+      <WaNote c={c} />
       <div className="tiles">
         <Tile label="Class" value={k.name.replace("Class ", "")} note={`with ${staffOf(d, k.teacherId).name}`} />
         <Tile label="Attendance this month" value={`${attRate(d, [kid.id])}%`} />
         <Tile label="Fees due" value={due.length ? rs(due.reduce((n, v) => n + v.amount, 0)) : "Nothing due"} note={due.length ? `${due.length} vouchers` : "All paid. Thank you."} tone={due.some((v) => status(v, d.today) === "Overdue") ? "down" : undefined} href="/app/fees" />
       </div>
+      {!d.feedbackEntries.some((f) => f.from === `${c.s.id}:${kid.id}` && f.quarter === QUARTER) && klass(d, kid.classId).grade !== "M1" && (
+        <Link href="/app/feedback" className="callout warm"><Info size={17} /><span><b>{QUARTER} feedback is open.</b> Ask {kid.name.split(" ")[0]} five quick questions about the class teacher. It takes a minute.</span></Link>
+      )}
+      <Box title="Coming up">
+        <div className="list">
+          {d.tests.filter((t) => t.classId === kid.classId && t.date >= d.today).map((t) => <div key={t.id} className="item"><span className="ic warn"><CalendarCheck size={16} /></span><span className="grow"><b>{t.title}</b><small>{nice(t.date, { weekday: "long", day: "numeric", month: "short" })}</small></span><Tag t="Test" tone="warn" /></div>)}
+          {d.homework.filter((h) => h.classId === kid.classId && h.due >= d.today).map((h) => <div key={h.id} className="item"><span className="ic"><CheckCircle2 size={16} /></span><span className="grow"><b>{h.subject}: {h.title}</b><small>Homework due {nice(h.due, { weekday: "long", day: "numeric", month: "short" })}</small></span><Tag t={h.subs[kid.id] === "done" ? "Done" : "Open"} /></div>)}
+          {d.activities.filter((a) => a.classId === kid.classId && a.date > d.today).map((a) => <div key={a.id} className="item"><span className="ic ok"><CalendarCheck size={16} /></span><span className="grow"><b>{a.title}</b><small>{nice(a.date, { weekday: "long", day: "numeric", month: "short" })}</small></span><Tag t="Event" tone="info" /></div>)}
+        </div>
+      </Box>
       <div className="grid2">
         <Report key={kid.id} d={d} kid={kid} />
         <Box title="Updates" action={<Bell size={16} />}>

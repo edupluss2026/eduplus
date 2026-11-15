@@ -1,11 +1,15 @@
 "use client";
 import { useEffect } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, BookOpen, Building2, CalendarClock, CalendarDays, ClipboardList, CreditCard, FileScan, HeartHandshake, Home, Inbox, LayoutDashboard, MessageSquare, NotebookPen, Sprout, TrendingUp, Users, UserSquare2 } from "lucide-react";
-import { nice, staffOf, useDb, useSession } from "@/lib/data";
+import {
+  AlertTriangle, BookOpen, CalendarDays, ClipboardList, CreditCard, FileBarChart2, GraduationCap, HeartHandshake, Home, Inbox, LayoutDashboard, MessageCircle,
+  School, Settings2, Sprout, User, UserSquare2, Users, Handshake,
+} from "lucide-react";
+import { nice, openFlags, staffOf, todaySlots, useDb, useSession } from "@/lib/data";
 import { Denied, Shell, type NavItem } from "./kit";
-import { ROLE_LABEL, flagsFor, makeCtx, plansFor, type Ctx } from "./scope";
-import { CampusHome, Campuses, NetworkHome, SupportHome, Teachers } from "./office";
+import { ROLE_LABEL, flagsFor, makeCtx, type Ctx } from "./scope";
+import { Campuses, SupportHome } from "./office";
 import { FlagDetail, Flags } from "./flags";
 import { StudentProfile, Students } from "./students";
 import { HomeworkPage, TeacherToday } from "./teacher";
@@ -14,40 +18,116 @@ import { PlanDetail, Plans } from "./plans";
 import { Observations, Planner, WeekPrep } from "./montessori";
 import { Fees, Messages, Requests } from "./money";
 import { Meetings, ParentAttendance, ParentFees, ParentHomework, ParentProgress, ParentRequests, ParentToday } from "./parent";
+import { Admissions, KpiBoard, ParentServices, PendingTasks } from "./manage";
+import { Competitions, MyTimetable, ParentActivities, Performance, Scorecard, TimetablePage } from "./more";
+import { ReportView, Reports } from "./reports";
+import { AuditPage, BehaviourPage, StudentToday, WhatsAppPage } from "./extras";
+import { Certificate, ClassActivities, FeedbackPage, LeaderToday, MyClasses, OfficeOverview, ParentLogPage, Records, SettingsPage } from "./today";
 
-type Route = { nav?: NavItem; render: (c: Ctx, id?: string) => React.ReactNode };
+type Render = (c: Ctx, id?: string) => React.ReactNode;
+/** A menu item groups related screens as tabs, so each role sees four to seven items instead of sixteen. */
+type Group = { label: string; Icon: NavItem["Icon"]; tabs: [string, string][]; count?: number };
 
-function routes(c: Ctx, cat?: string): Record<string, Route> {
+const PAGES: Record<string, Render> = {
+  flags: (x, id) => (id ? <FlagDetail c={x} id={id} /> : <Flags c={x} />),
+  students: (x, id) => (id ? <StudentProfile c={x} id={id} /> : <Students c={x} />),
+  exams: (x, id) => (id ? <ExamDetail c={x} id={id} /> : <Exams c={x} />),
+  plans: (x, id) => (id ? <PlanDetail c={x} id={id} /> : <Plans c={x} />),
+  fees: (x) => <Fees c={x} />,
+  requests: (x) => <Requests c={x} />,
+  messages: (x) => <Messages c={x} />,
+  meetings: (x) => <Meetings c={x} />,
+  campuses: (x) => <Campuses c={x} />,
+  kpi: (x) => <KpiBoard c={x} />,
+  admissions: (x) => <Admissions c={x} />,
+  pending: (x) => <PendingTasks c={x} />,
+  "parent-services": (x) => <ParentServices c={x} />,
+  "parent-log": (x) => <ParentLogPage c={x} />,
+  records: (x) => <Records c={x} />,
+  performance: (x, id) => (x.role === "teacher" || x.role === "montessori" ? <Scorecard c={x} /> : id ? <Scorecard c={x} id={id} /> : <Performance c={x} />),
+  reports: (x, id) => (id ? <ReportView c={x} id={id} /> : <Reports c={x} />),
+  competitions: (x) => <Competitions c={x} />,
+  settings: (x) => <SettingsPage c={x} />,
+  audit: (x) => <AuditPage c={x} />,
+  whatsapp: (x) => <WhatsAppPage c={x} />,
+  behaviour: (x) => <BehaviourPage c={x} />,
+  homework: (x) => <HomeworkPage c={x} />,
+  "class-activities": (x) => <ClassActivities c={x} />,
+  "my-classes": (x) => <MyClasses c={x} />,
+  progress: (x) => <ParentProgress c={x} />,
+  attendance: (x) => <ParentAttendance c={x} />,
+  activities: (x) => <ParentActivities c={x} />,
+  feedback: (x) => <FeedbackPage c={x} />,
+  certificate: (x, id) => <Certificate c={x} id={id ?? ""} />,
+  observations: (x) => <Observations c={x} />,
+  week: (x) => <WeekPrep c={x} />,
+};
+
+function groups(c: Ctx): { home: Render; list: Group[] } {
   const { d } = c;
-  const flags = flagsFor(c).filter((f) => f.status !== "Resolved" && f.status !== "Dismissed").length;
-  const reviews = d.assessments.filter((a) => c.classIds.includes(a.classId) && a.stage === "review").length;
-  const msgs = d.threads.filter((t) => (c.role === "parent" ? t.parentId === c.s.id : t.staffId === c.s.id) && t.msgs[t.msgs.length - 1]?.from === (c.role === "parent" ? "staff" : "parent")).length;
-  const reqs = d.requests.filter((r) => c.campusIds.includes(r.campusId) && r.status !== "Resolved").length;
-  const R = (href: string, label: string, Icon: NavItem["Icon"], render: Route["render"], count?: number): [string, Route] => [href, { nav: { href: `/app${href ? "/" + href : ""}`, label, Icon, count }, render }];
-  const hidden = (render: Route["render"]): Route => ({ render });
-  const students = R("students", "Students", Users, (x, id) => (id ? <StudentProfile c={x} id={id} /> : <Students c={x} />));
-  const flagR = R("flags", "Early warnings", AlertTriangle, (x, id) => (id ? <FlagDetail c={x} id={id} /> : <Flags c={x} cat={cat} />), flags);
-  const exams = R("exams", "Exam intelligence", FileScan, (x, id) => (id ? <ExamDetail c={x} id={id} /> : <Exams c={x} />), reviews);
-  const plans = R("plans", "Support plans", HeartHandshake, (x, id) => (id ? <PlanDetail c={x} id={id} /> : <Plans c={x} />), plansFor(c).filter((p) => p.status !== "Closed" && p.review <= d.today).length);
-  const fees = R("fees", "Fees", CreditCard, (x) => <Fees c={x} />);
-  const requests = R("requests", "Requests", Inbox, (x) => <Requests c={x} />, reqs);
-  const messages = R("messages", "Messages", MessageSquare, (x) => <Messages c={x} />, msgs);
-  const teachers = R("teachers", "Teachers", UserSquare2, (x) => <Teachers c={x} />);
-  const meetings = R("meetings", "Meetings", CalendarClock, (x) => <Meetings c={x} />);
-  const list: [string, Route][] = {
-    office: [R("", "Network", LayoutDashboard, (x) => <NetworkHome c={x} />), R("campuses", "Campuses", Building2, (x) => <Campuses c={x} />), flagR, exams, students, teachers, fees, plans, requests],
-    principal: [R("", "Campus today", LayoutDashboard, (x) => <CampusHome c={x} />), flagR, students, exams, teachers, plans, fees, requests],
-    teacher: [R("", "Today", Home, (x) => <TeacherToday c={x} />), students, exams, R("homework", "Homework", NotebookPen, (x) => <HomeworkPage c={x} />), flagR, plans, messages, meetings],
-    montessori: [R("", "Today's flow", CalendarDays, (x) => <Planner c={x} />), R("observations", "Observations", Sprout, (x) => <Observations c={x} />), R("week", "Next week", ClipboardList, (x) => <WeekPrep c={x} />), students, requests, messages],
-    accounts: [fees, R("flags", "Fee follow-ups", AlertTriangle, (x, id) => (id ? <FlagDetail c={x} id={id} /> : <Flags c={x} />), flags), requests],
-    inclusion: [R("", "Support queue", HeartHandshake, (x) => <SupportHome c={x} />), plans, flagR, students],
-    parent: [R("", "Today", Home, (x) => <ParentToday c={x} />), R("progress", "Progress", TrendingUp, (x) => <ParentProgress c={x} />), R("attendance", "Attendance", CalendarDays, (x) => <ParentAttendance c={x} />), R("homework", "Homework", BookOpen, (x) => <ParentHomework c={x} />), R("fees", "Fees", CreditCard, (x) => <ParentFees c={x} />), messages, meetings, R("requests", "Requests", Inbox, (x) => <ParentRequests c={x} />)],
-  }[c.role];
-  const map = Object.fromEntries(list);
-  /* Accounts opens on fees */
-  if (c.role === "accounts") map[""] = hidden((x) => <Fees c={x} />);
-  return map;
+  const open = flagsFor(c).filter((f) => f.status !== "Resolved" && f.status !== "Dismissed").length;
+  const unread = d.threads.filter((t) => (c.role === "parent" ? t.parentId === c.s.id : t.staffId === c.s.id) && t.msgs[t.msgs.length - 1]?.from === (c.role === "parent" ? "staff" : "parent")).length;
+  const gaps = c.campusIds.length === 1 ? todaySlots(d, c.campusIds[0]).filter((s) => s.away && !s.cover).length : 0;
+  const mine = openFlags(d).filter((f) => c.campusIds.includes(f.campusId) && f.owner === c.myName).length;
+  switch (c.role) {
+    case "office": return { home: (x) => <OfficeOverview c={x} />, list: [
+      { label: "Overview", Icon: LayoutDashboard, tabs: [["", "Overview"], ["kpi", "Branch comparison"]], count: openFlags(d).filter((f) => f.escalated).length },
+      { label: "School", Icon: School, tabs: [["admissions", "Admissions"], ["fees", "Fees"], ["campuses", "Results"]] },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["performance", "Performance"], ["pending", "Pending tasks"], ["timetable", "Timetable"], ["records", "Records"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]] },
+      { label: "Parents", Icon: Handshake, tabs: [["parent-services", "Overview"], ["requests", "Queries"], ["parent-log", "Meetings and visits"]] },
+      { label: "Reports", Icon: FileBarChart2, tabs: [["reports", "Reports"]] },
+      { label: "Settings", Icon: Settings2, tabs: [["settings", "KPIs and alerts"], ["whatsapp", "WhatsApp"], ["audit", "Audit trail"]] },
+    ] };
+    case "principal": return { home: (x) => <LeaderToday c={x} />, list: [
+      { label: "Aaj", Icon: Home, tabs: [["", "Today"]], count: mine + gaps },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["timetable", "Timetable"], ["performance", "Performance"], ["records", "Records"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]], count: open },
+      { label: "Parents", Icon: Handshake, tabs: [["parent-services", "Overview"], ["requests", "Queries"], ["parent-log", "Meetings and visits"]] },
+      { label: "School", Icon: School, tabs: [["kpi", "KPIs"], ["admissions", "Admissions"], ["fees", "Fees"], ["reports", "Reports"], ["competitions", "Competitions"], ["audit", "Audit trail"]] },
+    ] };
+    case "coordinator": return { home: (x) => <LeaderToday c={x} />, list: [
+      { label: "Aaj", Icon: Home, tabs: [["", "Today"]], count: mine },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["records", "Records"], ["timetable", "Timetable"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"]], count: open },
+    ] };
+    case "teacher": return { home: (x) => <TeacherToday c={x} />, list: [
+      { label: "Aaj", Icon: Home, tabs: [["", "Today"]] },
+      { label: "My class", Icon: GraduationCap, tabs: [["students", "Children"], ["homework", "Homework"], ["exams", "Tests"], ["behaviour", "Behaviour"], ["flags", "Red flags"], ["plans", "Support"], ["class-activities", "Activities"]], count: open },
+      { label: "Parents", Icon: MessageCircle, tabs: [["messages", "Messages"], ["meetings", "Meetings"], ["parent-log", "Meeting log"]], count: unread },
+      { label: "Me", Icon: User, tabs: [["timetable", "Timetable and leave"], ["my-classes", "Extra classes"], ["performance", "My performance"], ["competitions", "Competitions"]] },
+    ] };
+    case "montessori": return { home: (x) => <Planner c={x} />, list: [
+      { label: "Today's flow", Icon: CalendarDays, tabs: [["", "Today"]] },
+      { label: "Children", Icon: Sprout, tabs: [["observations", "Observations"], ["students", "Children"]] },
+      { label: "Next week", Icon: ClipboardList, tabs: [["week", "Next week"]] },
+      { label: "Parents", Icon: MessageCircle, tabs: [["messages", "Messages"], ["requests", "Requests"]], count: unread },
+    ] };
+    case "accounts": return { home: (x) => <Fees c={x} />, list: [
+      { label: "Fees", Icon: CreditCard, tabs: [["", "Fees"]] },
+      { label: "Follow-ups", Icon: AlertTriangle, tabs: [["flags", "Fee follow-ups"]], count: open },
+      { label: "Requests", Icon: Inbox, tabs: [["requests", "Requests"]] },
+    ] };
+    case "inclusion": return { home: (x) => <SupportHome c={x} />, list: [
+      { label: "Support queue", Icon: HeartHandshake, tabs: [["", "Queue"]] },
+      { label: "Plans", Icon: BookOpen, tabs: [["plans", "Support plans"]] },
+      { label: "Children", Icon: Users, tabs: [["flags", "Concerns"], ["students", "Children"]], count: open },
+    ] };
+    case "student": return { home: (x) => <StudentToday c={x} />, list: [
+      { label: "Aaj", Icon: Home, tabs: [["", "Today"]] },
+      { label: "Learning", Icon: BookOpen, tabs: [["progress", "Results"], ["homework", "Homework"], ["activities", "Activities"], ["competitions", "Competitions"]] },
+      { label: "Feedback", Icon: MessageCircle, tabs: [["feedback", "Feedback"]] },
+    ] };
+    case "parent": return { home: (x) => <ParentToday c={x} />, list: [
+      { label: "Aaj", Icon: Home, tabs: [["", "Today"]] },
+      { label: "Learning", Icon: BookOpen, tabs: [["progress", "Progress"], ["homework", "Homework"], ["attendance", "Attendance"], ["activities", "Activities"], ["competitions", "Competitions"]] },
+      { label: "Fees", Icon: CreditCard, tabs: [["fees", "Fees"]] },
+      { label: "Talk", Icon: MessageCircle, tabs: [["messages", "Messages"], ["meetings", "Meetings"], ["requests", "Requests"], ["feedback", "Feedback"]], count: unread },
+    ] };
+  }
 }
+
+const PARENT_PAGES: Record<string, Render> = { fees: (x) => <ParentFees c={x} />, requests: (x) => <ParentRequests c={x} />, homework: (x) => <ParentHomework c={x} /> };
 
 export function EduApp({ path }: { path: string[] }) {
   const d = useDb();
@@ -57,15 +137,27 @@ export function EduApp({ path }: { path: string[] }) {
   useEffect(() => { if (s === null) router.replace("/signin"); }, [s, router]);
   if (!d.v || !s) return <p className="loading">Loading the demo…</p>;
   const c = makeCtx(d, s);
-  const map = routes(c, sp.get("cat") ?? undefined);
-  const [page = "", id] = path;
-  const r = map[page];
-  const nav = Object.values(map).map((x) => x.nav).filter((n): n is NavItem => !!n);
-  const me = s.role === "parent" ? null : staffOf(d, s.id);
-  const title = s.role === "parent" ? `Parent of ${c.d.students.filter((x) => c.studentIds.has(x.id)).map((x) => x.name.split(" ")[0]).join(" and ")}` : `${me!.title}${me!.campusId ? `, ${d.campuses.find((x) => x.id === me!.campusId)!.name}` : ""}`;
+  const { home, list } = groups(c);
+  const [raw = "", id] = path;
+  /* Old links to the teacher list open the teacher performance tab */
+  const page = raw === "teachers" ? "performance" : raw;
+  const group = list.find((g) => g.tabs.some(([k]) => k === page)) ?? (page === "certificate" ? list.find((g) => g.tabs.some(([k]) => k === "activities")) : undefined);
+  const render: Render | undefined = page === "" ? home
+    : !group ? undefined
+    : page === "timetable" ? (x) => (x.role === "teacher" || x.role === "montessori" ? <MyTimetable c={x} /> : <TimetablePage c={x} />)
+    : page === "flags" && sp.get("cat") ? (x, i) => (i ? <FlagDetail c={x} id={i} /> : <Flags c={x} cat={sp.get("cat") ?? undefined} />)
+    : ((c.role === "parent" || c.role === "student") && PARENT_PAGES[page]) || PAGES[page];
+  const nav: NavItem[] = list.map((g) => ({ href: `/app${g.tabs[0][0] ? "/" + g.tabs[0][0] : ""}`, label: g.label, Icon: g.Icon, count: g.count, match: g.tabs.map(([k]) => k) }));
+  const me = s.role === "parent" || s.role === "student" ? null : staffOf(d, s.id);
+  const title = s.role === "student" ? `${d.classes.find((k) => c.classIds[0] === k.id)!.name}, ${d.campuses.find((x) => x.id === c.campusIds[0])!.name}` : s.role === "parent" ? `Parent of ${c.d.students.filter((x) => c.studentIds.has(x.id)).map((x) => x.name.split(" ")[0]).join(" and ")}` : `${me!.title}${me!.campusId ? `, ${d.campuses.find((x) => x.id === me!.campusId)!.name}` : ""}`;
   return (
-    <Shell role={ROLE_LABEL[s.role]} name={c.myName} title={title} day={nice(d.today, { weekday: "long", day: "numeric", month: "long" })} nav={nav}>
-      {r ? r.render(c, id) : <Denied />}
+    <Shell role={ROLE_LABEL[s.role]} name={c.myName} title={title} day={nice(d.today, { weekday: "long", day: "numeric", month: "long" })} nav={nav} page={page} bottom={s.role === "parent" || s.role === "teacher" || s.role === "student"}>
+      {group && group.tabs.length > 1 && (
+        <nav className="subtabs" aria-label={group.label}>
+          {group.tabs.map(([k, l]) => <Link key={k} href={`/app${k ? "/" + k : ""}`} className={k === page ? "on" : ""} aria-current={k === page ? "page" : undefined}>{l}</Link>)}
+        </nav>
+      )}
+      {render ? render(c, id) : <Denied />}
     </Shell>
   );
 }

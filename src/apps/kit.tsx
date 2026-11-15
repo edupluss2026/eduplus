@@ -5,15 +5,18 @@ import { useState, type ReactNode } from "react";
 import { ExternalLink, LogOut, Menu, RefreshCw, X, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { resetDemo, setSession } from "@/lib/data";
+import { UrduLayer, useUrdu } from "./extras";
 
-export type NavItem = { href: string; label: string; Icon: LucideIcon; count?: number };
+export type NavItem = { href: string; label: string; Icon: LucideIcon; count?: number; match?: string[] };
 
-export function Shell({ role, name, title, day, nav, children }: { role: string; name: string; title: string; day: string; nav: NavItem[]; children: ReactNode }) {
+export function Shell({ role, name, title, day, nav, page, bottom, children }: { role: string; name: string; title: string; day: string; nav: NavItem[]; page?: string; bottom?: boolean; children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [ur, setUr] = useUrdu();
   return (
     <div className="app">
+      <UrduLayer on={ur} />
       <aside className={`side ${open ? "open" : ""}`}>
         <div className="side-brand">
           <Link href="/" aria-label="EduPulse AI website"><Logo light /></Link>
@@ -21,8 +24,8 @@ export function Shell({ role, name, title, day, nav, children }: { role: string;
         </div>
         <div className="side-role"><small>{role}</small><b>{name}</b><span>{title}</span></div>
         <nav aria-label={role}>
-          {nav.map(({ href, label, Icon, count }) => {
-            const on = href === "/app" ? path === "/app" : path.startsWith(href);
+          {nav.map(({ href, label, Icon, count, match }) => {
+            const on = page !== undefined && match ? match.includes(page) : href === "/app" ? path === "/app" : path.startsWith(href);
             return (
               <Link key={href} href={href} className={on ? "on" : ""} onClick={() => setOpen(false)}>
                 <Icon size={18} /> <span>{label}</span>{count ? <em>{count}</em> : null}
@@ -40,10 +43,19 @@ export function Shell({ role, name, title, day, nav, children }: { role: string;
         <header className="topbar">
           <button className="menu" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={22} /></button>
           <span className="demo-pill">Demo: all names and numbers are made up</span>
-          <span className="tiny muted">School day: {day}</span>
+          <span className="acts"><span className="tiny muted hide-s">School day: {day}</span>
+            <span className="lang no-ur" role="group" aria-label="Language"><button className={!ur ? "on" : ""} onClick={() => setUr(false)}>English</button><button className={ur ? "on" : ""} onClick={() => setUr(true)}>اردو</button></span>
+          </span>
         </header>
-        <main className="body" id="main">{children}</main>
+        <main className={`body ${bottom ? "has-tabbar" : ""}`} id="main">{children}</main>
       </div>
+      {bottom && (
+        <nav className="tabbar" aria-label="Main">
+          {nav.map(({ href, label, Icon, count, match }) => (
+            <Link key={href} href={href} className={page !== undefined && match?.includes(page) ? "on" : ""}><span><Icon size={21} />{count ? <em>{count}</em> : null}</span>{label}</Link>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }
@@ -65,7 +77,7 @@ const TONES: Record<string, string> = {
   Paid: "ok", Resolved: "ok", Released: "ok", Achieved: "ok", Strong: "ok", Present: "ok", Done: "ok", Active: "info", Held: "ok", Taught: "ok", Closed: "plain",
   Due: "warn", "In review": "warn", "In progress": "warn", Emerging: "warn", "On track": "info", Late: "warn", "Review due": "warn", Instalment: "info", "Action planned": "info", Booked: "info", Planned: "plain", Open: "warn",
   Overdue: "bad", New: "bad", "Needs practice": "bad", Absent: "bad", Missing: "bad", "Not yet": "bad", Referred: "info", Dismissed: "plain", "Not assessed": "plain",
-  Academic: "info", Attendance: "warn", Fees: "warn", Homework: "plain", Wellbeing: "bad", "Parent service": "info", "Teacher operations": "plain", Restricted: "bad",
+  Academic: "info", Attendance: "warn", Fees: "warn", Homework: "plain", Wellbeing: "bad", "Parent service": "info", "Teacher operations": "plain", "School operations": "warn", Admissions: "info", Restricted: "bad", Escalated: "bad",
 };
 export const Tag = ({ t, tone }: { t: string; tone?: string }) => <span className={`tag ${tone ?? TONES[t] ?? "plain"}`}>{t}</span>;
 export function Table<T>({ rows, cols, rowKey, href, empty = "Nothing here." }: { rows: T[]; cols: [string, (r: T) => ReactNode][]; rowKey: (r: T) => string; href?: (r: T) => string; empty?: string }) {

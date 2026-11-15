@@ -40,7 +40,7 @@ function SevenTiles({ d, ids }: { d: Db; ids: string[] }) {
       <Tile label="Attendance today" value={m.unmarked === m.enrolled ? "Not marked" : `${m.attToday}%`} note={`${m.repeat} children absent 3+ days${m.unmarked ? ` · ${m.unmarked} not marked yet` : ""}`} tone={m.repeat ? "down" : undefined} href="/app/flags?cat=Attendance" />
       <Tile label="Academic health" value={`${m.lessons}%`} note={`lesson records on time · ${m.review} children flagged`} href="/app/exams" />
       <Tile label="Fees this month" value={`${m.collected}%`} note={`${rs(m.overdue)} overdue on ${m.overdueCount} vouchers`} tone={m.overdueCount > 10 ? "down" : undefined} href="/app/fees" />
-      <Tile label="People and teaching" value={`${m.teacherAtt}%`} note={`teacher attendance · ${m.pending} lesson records pending`} tone={m.pending > 4 ? "down" : undefined} href="/app/teachers" />
+      <Tile label="People and teaching" value={`${m.teacherAtt}%`} note={`teacher attendance · ${m.pending} lesson records pending`} tone={m.pending > 4 ? "down" : undefined} href="/app/performance" />
       <Tile label="Student support" value={m.plans} note={`open support plans · ${m.reviewsDue} reviews due`} href="/app/plans" />
       <Tile label="Parent services" value={m.reqOpen} note={`open requests · ${m.reqLate} past their target`} tone={m.reqLate ? "down" : undefined} href="/app/requests" />
     </div>
