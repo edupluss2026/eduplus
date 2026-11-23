@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ExternalLink, LogOut, Menu, RefreshCw, X, type LucideIcon } from "lucide-react";
+import { Bell, ExternalLink, HelpCircle, LogOut, Menu, RefreshCw, X, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { resetDemo, setSession } from "@/lib/data";
 import { UrduLayer, useUrdu } from "./extras";
 
 export type NavItem = { href: string; label: string; Icon: LucideIcon; count?: number; match?: string[] };
 
-export function Shell({ role, name, title, day, nav, page, bottom, children }: { role: string; name: string; title: string; day: string; nav: NavItem[]; page?: string; bottom?: boolean; children: ReactNode }) {
+export function Shell({ role, name, title, day, nav, page, bottom, bell = 0, children }: { role: string; name: string; title: string; day: string; nav: NavItem[]; page?: string; bottom?: boolean; bell?: number; children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -44,6 +44,8 @@ export function Shell({ role, name, title, day, nav, page, bottom, children }: {
           <button className="menu" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={22} /></button>
           <span className="demo-pill">Demo: all names and numbers are made up</span>
           <span className="acts"><span className="tiny muted hide-s">School day: {day}</span>
+            <Link href="/app/guide" className="top-ic" aria-label="How it works" title="How it works"><HelpCircle size={19} /></Link>
+            <Link href="/app/inbox" className="top-ic" aria-label="Notifications" title="Notifications"><Bell size={19} />{bell ? <em>{bell}</em> : null}</Link>
             <span className="lang no-ur" role="group" aria-label="Language"><button className={!ur ? "on" : ""} onClick={() => setUr(false)}>English</button><button className={ur ? "on" : ""} onClick={() => setUr(true)}>اردو</button></span>
           </span>
         </header>

@@ -90,8 +90,9 @@ export function LeaderToday({ c }: { c: Ctx }) {
     sub: `${f.cat} · ${f.action ?? f.evidence[0]} · due ${f.due < d.today ? `${nice(f.due)} (late)` : nice(f.due)}`,
     act: <Link className="b-btn line sm" href={`/app/flags/${f.id}`}>Open</Link>,
   }));
-  const shown = more ? flagItems : flagItems.slice(0, 6);
-  const total = items.length + flagItems.length;
+  const all = [...items, ...flagItems];
+  const shown = more ? all : all.slice(0, 5);
+  const total = all.length;
   return (
     <Page title={`Aaj, ${nice(d.today, { weekday: "long", day: "numeric", month: "long" })}`} sub={`${cp.name}. Everything that needs you today, in one list. Each item clears itself once it is done.`}>
       <div className="strip">
@@ -100,18 +101,17 @@ export function LeaderToday({ c }: { c: Ctx }) {
         <div><small>Periods covered</small><b className={gaps.length ? "bad-t" : "ok-t"}>{pct(slots.filter((s) => s.teacherId && s.teaching).length, slots.filter((s) => s.teacherId).length)}%</b></div>
         <div><small>To do</small><b>{total}</b></div>
       </div>
-      <Box title="Needs you now">
-        <ActionList items={[...items, ...shown]} empty="All clear. Nothing needs you right now." />
-        {flagItems.length > 6 && <button className="b-btn line sm" onClick={() => setMore(!more)}>{more ? "Show fewer" : `Show ${flagItems.length - 6} more`}</button>}
+      <Box title="Needs you now" action={total > 5 && <span className="tiny muted">{shown.length} of {total}</span>}>
+        <ActionList items={shown} empty="All clear. Nothing needs you right now." />
+        {total > 5 && <button className="b-btn line sm" style={{ justifySelf: "start" }} onClick={() => setMore(!more)}>{more ? "Show fewer" : `Show ${total - 5} more`}</button>}
       </Box>
-      <Box title="Record something">
-        <div className="quick">
-          <Link href="/app/parent-log" className="quick-b"><Users size={20} /><b>Parent meeting or visit</b><small>Counts toward parent services</small></Link>
-          <Link href="/app/records#observe" className="quick-b"><Eye size={20} /><b>Observe a class</b><small>Classroom management and conduct</small></Link>
-          <Link href="/app/records" className="quick-b"><UserCheck size={20} /><b>Teacher attendance</b><small>Today and this month</small></Link>
-          <Link href="/app/reports/daily" className="quick-b"><ClipboardPen size={20} /><b>Today&apos;s report</b><small>Print or send</small></Link>
-        </div>
-      </Box>
+      <div className="quick-row">
+        <span className="lbl">Record:</span>
+        <Link href="/app/parent-log"><Users size={16} /> Parent meeting or visit</Link>
+        <Link href="/app/records#observe"><Eye size={16} /> Observe a class</Link>
+        <Link href="/app/records"><UserCheck size={16} /> Teacher attendance</Link>
+        <Link href="/app/reports/daily"><ClipboardPen size={16} /> Today&apos;s report</Link>
+      </div>
     </Page>
   );
 }
@@ -131,14 +131,14 @@ export function KpiCards({ c, ids }: { c: Ctx; ids: string[] }) {
         const st = ks.map((k) => kpiState(k, kpiValue(d, k.key, ids)));
         const worst = st.includes("bad") ? "bad" : st.includes("warn") ? "warn" : "ok";
         return (
-          <section key={a} className={`area area-${worst}`}>
-            <h3>{a}</h3>
+          <details key={a} className={`area area-${worst}`} open={worst === "bad"}>
+            <summary><span className={`dot ${worst}`} /><h3>{a}</h3><small>{`${st.filter((x) => x === "ok").length} of ${ks.length} on target`}</small></summary>
             {ks.map((k) => { const v = kpiValue(d, k.key, ids); const s = kpiState(k, v); return (
               <div key={k.key} className="area-k" title={`${k.formula}. Target ${fmtKpi(k, k.target)}, alert at ${fmtKpi(k, k.alert)}. Owner: ${k.owner}, ${k.freq.toLowerCase()}.`}>
                 <span className={`dot ${s}`} /><span className="grow">{k.name}</span><b>{fmtKpi(k, v)}</b><small>/ {fmtKpi(k, k.target)}</small>
               </div>
             ); })}
-          </section>
+          </details>
         );
       })}
     </div>

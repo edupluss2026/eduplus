@@ -180,16 +180,19 @@ export function UrduLayer({ on }: { on: boolean }) {
     const root = document.querySelector(".app");
     if (!root || !on) return;
     const orig = new Map<Text, string>();
+    const one = (n: Text) => {
+      const el = n.parentElement;
+      if (orig.has(n) || el?.closest("input,textarea,.no-ur")) return;
+      const u = toUrdu(n.data);
+      if (!u) return;
+      if (el instanceof HTMLOptionElement && !el.hasAttribute("value")) el.setAttribute("value", n.data);
+      orig.set(n, n.data); n.data = u;
+    };
     const run = (node: Node) => {
+      /* A text node added on its own has no children for the walker to visit */
+      if (node instanceof Text) return one(node);
       const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-      for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
-        const el = n.parentElement;
-        if (orig.has(n) || el?.closest("input,textarea,.no-ur")) continue;
-        const u = toUrdu(n.data);
-        if (!u) continue;
-        if (el instanceof HTMLOptionElement && !el.hasAttribute("value")) el.setAttribute("value", n.data);
-        orig.set(n, n.data); n.data = u;
-      }
+      for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) one(n);
     };
     const attrs = new Map<Element, string>();
     const ph = (node: Node) => {

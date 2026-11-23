@@ -6,7 +6,7 @@ import {
   AlertTriangle, BookOpen, CalendarDays, ClipboardList, CreditCard, FileBarChart2, GraduationCap, HeartHandshake, Home, Inbox, LayoutDashboard, MessageCircle,
   School, Settings2, Sprout, User, UserSquare2, Users, Handshake,
 } from "lucide-react";
-import { nice, openFlags, staffOf, todaySlots, useDb, useSession } from "@/lib/data";
+import { behindList, inboxFor, nice, openFlags, staffOf, todaySlots, useDb, useSession } from "@/lib/data";
 import { Denied, Shell, type NavItem } from "./kit";
 import { ROLE_LABEL, flagsFor, makeCtx, type Ctx } from "./scope";
 import { Campuses, SupportHome } from "./office";
@@ -22,6 +22,7 @@ import { Admissions, KpiBoard, ParentServices, PendingTasks } from "./manage";
 import { Competitions, MyTimetable, ParentActivities, Performance, Scorecard, TimetablePage } from "./more";
 import { ReportView, Reports } from "./reports";
 import { AuditPage, BehaviourPage, StudentToday, WhatsAppPage } from "./extras";
+import { Ask, BehindDetail, CoverBoard, FallingBehind, Guide, HomeworkBoard, InboxPage, ParentQueries, QueryDesk, SectionToday, SentPage } from "./growth";
 import { Certificate, ClassActivities, FeedbackPage, LeaderToday, MyClasses, OfficeOverview, ParentLogPage, Records, SettingsPage } from "./today";
 
 type Render = (c: Ctx, id?: string) => React.ReactNode;
@@ -34,7 +35,11 @@ const PAGES: Record<string, Render> = {
   exams: (x, id) => (id ? <ExamDetail c={x} id={id} /> : <Exams c={x} />),
   plans: (x, id) => (id ? <PlanDetail c={x} id={id} /> : <Plans c={x} />),
   fees: (x) => <Fees c={x} />,
-  requests: (x) => <Requests c={x} />,
+  requests: (x) => (x.role === "montessori" ? <Requests c={x} /> : <QueryDesk c={x} />),
+  behind: (x, id) => (id ? <BehindDetail c={x} id={id} /> : <FallingBehind c={x} />),
+  cover: (x) => <CoverBoard c={x} />,
+  "homework-board": (x) => <HomeworkBoard c={x} />,
+  sent: (x) => <SentPage c={x} />,
   messages: (x) => <Messages c={x} />,
   meetings: (x) => <Meetings c={x} />,
   campuses: (x) => <Campuses c={x} />,
@@ -73,28 +78,34 @@ function groups(c: Ctx): { home: Render; list: Group[] } {
     case "office": return { home: (x) => <OfficeOverview c={x} />, list: [
       { label: "Overview", Icon: LayoutDashboard, tabs: [["", "Overview"], ["kpi", "Branch comparison"]], count: openFlags(d).filter((f) => f.escalated).length },
       { label: "School", Icon: School, tabs: [["admissions", "Admissions"], ["fees", "Fees"], ["campuses", "Results"]] },
-      { label: "Teachers", Icon: UserSquare2, tabs: [["performance", "Performance"], ["pending", "Pending tasks"], ["timetable", "Timetable"], ["records", "Records"]] },
-      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]] },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["performance", "Performance"], ["pending", "Pending tasks"], ["homework-board", "Homework"], ["cover", "Cover board"], ["records", "Records"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]] },
       { label: "Parents", Icon: Handshake, tabs: [["parent-services", "Overview"], ["requests", "Queries"], ["parent-log", "Meetings and visits"]] },
       { label: "Reports", Icon: FileBarChart2, tabs: [["reports", "Reports"]] },
-      { label: "Settings", Icon: Settings2, tabs: [["settings", "KPIs and alerts"], ["whatsapp", "WhatsApp"], ["audit", "Audit trail"]] },
+      { label: "Settings", Icon: Settings2, tabs: [["settings", "KPIs and alerts"], ["whatsapp", "WhatsApp"], ["sent", "Who was told"], ["audit", "Audit trail"]] },
     ] };
     case "principal": return { home: (x) => <LeaderToday c={x} />, list: [
-      { label: "Aaj", Icon: Home, tabs: [["", "Today"]], count: mine + gaps },
-      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["timetable", "Timetable"], ["performance", "Performance"], ["records", "Records"]] },
-      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]], count: open },
+      { label: "Aaj", Icon: Home, tabs: [["", "Today"], ["cover", "Cover board"]], count: mine + gaps },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["homework-board", "Homework"], ["timetable", "Timetable"], ["performance", "Performance"], ["records", "Records"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]], count: open },
       { label: "Parents", Icon: Handshake, tabs: [["parent-services", "Overview"], ["requests", "Queries"], ["parent-log", "Meetings and visits"]] },
-      { label: "School", Icon: School, tabs: [["kpi", "KPIs"], ["admissions", "Admissions"], ["fees", "Fees"], ["reports", "Reports"], ["competitions", "Competitions"], ["audit", "Audit trail"]] },
+      { label: "School", Icon: School, tabs: [["kpi", "KPIs"], ["admissions", "Admissions"], ["fees", "Fees"], ["reports", "Reports"], ["competitions", "Competitions"], ["sent", "Who was told"], ["audit", "Audit trail"]] },
+    ] };
+    case "section": return { home: (x) => <SectionToday c={x} />, list: [
+      { label: "Aaj", Icon: Home, tabs: [["", "Today"]] },
+      { label: "Students", Icon: Users, tabs: [["behind", "Falling behind"], ["plans", "Learning plans"], ["students", "Students"], ["flags", "Red flags"], ["behaviour", "Behaviour"]], count: behindList(d, c.studentIds).filter((b) => b.level === "Falling behind").length },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["homework-board", "Homework"], ["pending", "Pending tasks"], ["records", "Records"]] },
+      { label: "Parents", Icon: Handshake, tabs: [["requests", "Queries"]] },
     ] };
     case "coordinator": return { home: (x) => <LeaderToday c={x} />, list: [
       { label: "Aaj", Icon: Home, tabs: [["", "Today"]], count: mine },
-      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["records", "Records"], ["timetable", "Timetable"]] },
-      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"]], count: open },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["homework-board", "Homework"], ["cover", "Cover board"], ["records", "Records"], ["timetable", "Timetable"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"]], count: open },
     ] };
     case "teacher": return { home: (x) => <TeacherToday c={x} />, list: [
       { label: "Aaj", Icon: Home, tabs: [["", "Today"]] },
-      { label: "My class", Icon: GraduationCap, tabs: [["students", "Children"], ["homework", "Homework"], ["exams", "Tests"], ["behaviour", "Behaviour"], ["flags", "Red flags"], ["plans", "Support"], ["class-activities", "Activities"]], count: open },
-      { label: "Parents", Icon: MessageCircle, tabs: [["messages", "Messages"], ["meetings", "Meetings"], ["parent-log", "Meeting log"]], count: unread },
+      { label: "My class", Icon: GraduationCap, tabs: [["students", "Children"], ["behind", "Falling behind"], ["homework", "Homework"], ["exams", "Tests"], ["behaviour", "Behaviour"], ["flags", "Red flags"], ["plans", "Support"], ["class-activities", "Activities"]], count: open },
+      { label: "Parents", Icon: MessageCircle, tabs: [["messages", "Messages"], ["requests", "Queries"], ["meetings", "Meetings"], ["parent-log", "Meeting log"]], count: unread + d.requests.filter((r) => r.owner === c.myName && r.status !== "Resolved").length },
       { label: "Me", Icon: User, tabs: [["timetable", "Timetable and leave"], ["my-classes", "Extra classes"], ["performance", "My performance"], ["competitions", "Competitions"]] },
     ] };
     case "montessori": return { home: (x) => <Planner c={x} />, list: [
@@ -127,7 +138,7 @@ function groups(c: Ctx): { home: Render; list: Group[] } {
   }
 }
 
-const PARENT_PAGES: Record<string, Render> = { fees: (x) => <ParentFees c={x} />, requests: (x) => <ParentRequests c={x} />, homework: (x) => <ParentHomework c={x} /> };
+const PARENT_PAGES: Record<string, Render> = { fees: (x) => <ParentFees c={x} />, requests: (x) => <ParentQueries c={x} />, homework: (x) => <ParentHomework c={x} /> };
 
 export function EduApp({ path }: { path: string[] }) {
   const d = useDb();
@@ -143,6 +154,8 @@ export function EduApp({ path }: { path: string[] }) {
   const page = raw === "teachers" ? "performance" : raw;
   const group = list.find((g) => g.tabs.some(([k]) => k === page)) ?? (page === "certificate" ? list.find((g) => g.tabs.some(([k]) => k === "activities")) : undefined);
   const render: Render | undefined = page === "" ? home
+    : page === "guide" ? () => <Guide />
+    : page === "inbox" ? (x) => <InboxPage c={x} />
     : !group ? undefined
     : page === "timetable" ? (x) => (x.role === "teacher" || x.role === "montessori" ? <MyTimetable c={x} /> : <TimetablePage c={x} />)
     : page === "flags" && sp.get("cat") ? (x, i) => (i ? <FlagDetail c={x} id={i} /> : <Flags c={x} cat={sp.get("cat") ?? undefined} />)
@@ -151,13 +164,14 @@ export function EduApp({ path }: { path: string[] }) {
   const me = s.role === "parent" || s.role === "student" ? null : staffOf(d, s.id);
   const title = s.role === "student" ? `${d.classes.find((k) => c.classIds[0] === k.id)!.name}, ${d.campuses.find((x) => x.id === c.campusIds[0])!.name}` : s.role === "parent" ? `Parent of ${c.d.students.filter((x) => c.studentIds.has(x.id)).map((x) => x.name.split(" ")[0]).join(" and ")}` : `${me!.title}${me!.campusId ? `, ${d.campuses.find((x) => x.id === me!.campusId)!.name}` : ""}`;
   return (
-    <Shell role={ROLE_LABEL[s.role]} name={c.myName} title={title} day={nice(d.today, { weekday: "long", day: "numeric", month: "long" })} nav={nav} page={page} bottom={s.role === "parent" || s.role === "teacher" || s.role === "student"}>
+    <Shell role={ROLE_LABEL[s.role]} name={c.myName} title={title} day={nice(d.today, { weekday: "long", day: "numeric", month: "long" })} nav={nav} page={page} bottom={s.role === "parent" || s.role === "teacher" || s.role === "student"} bell={inboxFor(d, s.role, s.id).filter((n) => n.at === d.today).length}>
       {group && group.tabs.length > 1 && (
         <nav className="subtabs" aria-label={group.label}>
           {group.tabs.map(([k, l]) => <Link key={k} href={`/app${k ? "/" + k : ""}`} className={k === page ? "on" : ""} aria-current={k === page ? "page" : undefined}>{l}</Link>)}
         </nav>
       )}
       {render ? render(c, id) : <Denied />}
+      <Ask c={c} />
     </Shell>
   );
 }

@@ -11,9 +11,11 @@ import { useSyncExternalStore } from "react";
 export type Grade = "M1" | "4" | "6" | "8";
 export type Campus = { id: string; name: string; city: string; capacity: number; principal: string };
 export type Klass = { id: string; campusId: string; name: string; grade: Grade; teacherId: string; room: string; cap: number; target: number; admitted: number };
-export type Role = "office" | "principal" | "coordinator" | "teacher" | "montessori" | "accounts" | "inclusion" | "parent" | "student";
+export type Role = "office" | "principal" | "coordinator" | "section" | "teacher" | "montessori" | "accounts" | "inclusion" | "parent" | "student";
 export type Staff = {
   id: string; name: string; role: Role; title: string; campusId?: string; subject?: string; present: number; lessonsDue: number; lessonsDone: number;
+  /* A section head looks after these grades on their campus */
+  grades?: Grade[];
   /* The year's contribution record */
   extra?: number; remedialPlanned?: number; remedialDone?: number; supported?: number; activities?: number; feedback?: { q: string; score: number; responses: number }[];
 };
@@ -62,10 +64,14 @@ export type Flag = {
 export type Plan = {
   id: string; studentId: string; area: string; gap: string; baseline: string; target: string; strategies: string; schedule: string;
   owner: string; start: string; review: string; status: "Active" | "Review due" | "Closed" | "Referred"; restricted: boolean;
+  /* Plans suggested from the falling-behind analysis, and the section head's approval */
+  source?: "AI"; approvedBy?: string; subject?: string; topic?: string; baselinePct?: number; targetPct?: number;
   sessions: { date: string; note: string; score: string }[];
 };
 export type Voucher = { id: string; studentId: string; month: string; amount: number; due: string; paid: number; method?: string; paidOn?: string; instalment?: boolean; reminders: number };
-export type Request = { id: string; kind: "Request" | "Complaint" | "Supply"; campusId: string; from: string; studentId?: string; subject: string; text: string; owner: string; due: string; status: "Open" | "In progress" | "Resolved"; replies: { by: string; text: string; at: string }[]; opened?: string; resolvedOn?: string; rating?: number };
+export type Request = { id: string; kind: "Request" | "Complaint" | "Supply"; campusId: string; from: string; studentId?: string; subject: string; text: string; owner: string; due: string; status: "Open" | "In progress" | "Resolved"; replies: { by: string; text: string; at: string }[]; opened?: string; resolvedOn?: string; rating?: number;
+  /* What the parent picked, which decides who answers, and the trail of who it passed through */
+  topic?: string; trail?: { at: string; text: string }[] };
 export type Thread = { id: string; parentId: string; staffId: string; studentId: string; msgs: { from: "parent" | "staff"; text: string; at: string }[] };
 export type ObsStatus = "Achieved" | "Emerging" | "Not yet" | "Not assessed";
 export type PlanItem = { id: string; name: string; est: number; mins?: number; status: "todo" | "done" | "deferred"; note?: string };
@@ -132,7 +138,7 @@ export const PLAN_TEMPLATE: [string, number][] = [
 export const THEMES = ["Transport", "Seasons", "My family", "Animals and their homes", "Fruits and vegetables"];
 
 /* The demo people, used by the sign-in screen */
-export const DEMO = { office: "s-office", principal: "s-pr-lhr", coordinator: "s-co-lhr", student: "st-lhr-6-a-1", teacher: "s-t-lhr-6a", montessori: "s-t-lhr-m1", accounts: "s-acc", inclusion: "s-inc", parent: "p-demo" };
+export const DEMO = { office: "s-office", principal: "s-pr-lhr", section: "s-sh-lhr", coordinator: "s-co-lhr", student: "st-lhr-6-a-1", teacher: "s-t-lhr-6a", montessori: "s-t-lhr-m1", accounts: "s-acc", inclusion: "s-inc", parent: "p-demo" };
 const CAMPUS_TONE: Record<string, { weak: number; spread: "Low" | "High"; shift: number }> = { lhr: { weak: 0, spread: "Low", shift: 0 }, khi: { weak: 1, spread: "High", shift: -0.06 }, isb: { weak: 3, spread: "Low", shift: 0.05 } };
 
 function seed(): Db {
@@ -157,6 +163,7 @@ function seedRaw(): Db {
     { id: "s-pr-lhr", name: "Kashif Javed", role: "principal", title: "Principal", campusId: "lhr", present: 20, lessonsDue: 0, lessonsDone: 0 },
     { id: "s-pr-khi", name: "Saima Hussain", role: "principal", title: "Principal", campusId: "khi", present: 19, lessonsDue: 0, lessonsDone: 0 },
     { id: "s-pr-isb", name: "Tariq Mehmood", role: "principal", title: "Principal", campusId: "isb", present: 20, lessonsDue: 0, lessonsDone: 0 },
+    { id: "s-sh-lhr", name: "Samina Malik", role: "section", title: "Section head, Middle section", campusId: "lhr", grades: ["6", "8"], present: 20, lessonsDue: 0, lessonsDone: 0 },
     { id: "s-co-lhr", name: "Rizwana Kausar", role: "coordinator", title: "Academic coordinator", campusId: "lhr", present: 20, lessonsDue: 0, lessonsDone: 0 },
   ];
   const TEACHERS: Record<string, string[]> = {
@@ -269,7 +276,7 @@ function seedRaw(): Db {
   /* Homework */
   const homework: Homework[] = [];
   for (const k of classes.filter((c) => c.grade !== "M1")) {
-    const list: [string, string, number, number][] = [["Maths", "Fractions worksheet 4", -6, -2], ["English", "Write a letter to a friend", -5, -1], ["Science", "Label the parts of a plant", -3, 1], ["Urdu", "Read lesson 7 and answer 5 questions", -1, 2]];
+    const list: [string, string, number, number][] = [["Maths", "Fractions worksheet 4", -7, -3], ["English", "Write a letter to a friend", -5, -1], ["Science", "Label the parts of a plant", -3, 1], ["Urdu", "Read lesson 7 and answer 5 questions", -1, 2]];
     list.forEach(([subj, title, set, due], i) => {
       const subs: Homework["subs"] = {};
       for (const s of students.filter((x) => x.classId === k.id)) {
@@ -359,10 +366,12 @@ function seedRaw(): Db {
     { id: "rq-3", kind: "Request", campusId: "lhr", from: "Parent of " + nm("st-lhr-8-a-4"), studentId: "st-lhr-8-a-4", subject: "Copy of the term report", text: "We lost the printed report. Can you send it again?", owner: "Kashif Javed", due: addDays(today, 1), status: "Open", replies: [] },
     { id: "rq-4", kind: "Complaint", campusId: "isb", from: "Parent of " + nm("st-isb-4-a-2"), studentId: "st-isb-4-a-2", subject: "Homework load on Fridays", text: "Four subjects gave homework on the same Friday.", owner: "Tariq Mehmood", due: addDays(today, 3), status: "Open", replies: [] },
     { id: "rq-5", kind: "Request", campusId: "khi", from: "Parent of " + nm("st-khi-8-a-1"), studentId: "st-khi-8-a-1", subject: "Meeting with the class teacher", text: "Would like to discuss science results.", owner: "Saima Hussain", due: addDays(today, -3), status: "Resolved", replies: [{ by: "Saima Hussain", text: "Booked for Tuesday at 1 pm.", at: addDays(today, -4) }] },
+    { id: "rq-7", kind: "Request", campusId: "lhr", from: "Parent of " + nm("st-lhr-6-a-6"), studentId: "st-lhr-6-a-6", subject: "Extra fractions practice at home", text: "Can you suggest a few worksheets we can do at home this week?", owner: "Sadia Anwar", due: addDays(today, 2), status: "Open", replies: [], topic: "learning" },
     { id: "rq-6", kind: "Supply", campusId: "lhr", from: "Hina Aslam", subject: "Playdough and tracing sheets", text: "For the Transport theme: 6 tubs of playdough, 40 tracing sheets (letters m to s).", owner: "Kashif Javed", due: addDays(today, 2), status: "Open", replies: [] },
   ];
 
   for (const q of requests) q.opened = addDays(q.due, -3);
+  for (const q of requests) q.trail = [{ at: q.opened!, text: `Sent by ${q.from}. Went to ${q.owner}.` }, ...q.replies.map((x) => ({ at: x.at, text: `${x.by} replied. The parent was told in the app.` }))];
   requests[4].resolvedOn = addDays(today, -4); requests[4].rating = 5;
   /* This month's closed parent queries, for the service numbers: how fast, and how happy the parent was */
   const TOPICS = ["Transport timing", "Uniform supply", "Report card copy", "Fee receipt", "Class change request", "Homework clarification", "Canteen food", "Bullying concern", "Sports day timing", "Lost book"];
@@ -378,6 +387,7 @@ function seedRaw(): Db {
       id: `rq-h${c.id}${i}`, kind: r() < 0.3 ? "Complaint" : "Request", campusId: c.id, from: "Parent of " + nm(sid), studentId: sid, subject: pick(TOPICS), text: "Raised through the parent app.",
       owner, due: addDays(opened, 3), status: done ? "Resolved" : "In progress", replies: done ? [{ by: owner, text: "Sorted. Thank you for letting us know.", at: addDays(opened, took) }] : [],
       opened, resolvedOn: done ? addDays(opened, took) : undefined, rating: done ? Math.max(2, Math.min(5, Math.round((c.id === "khi" ? 3.4 : 4.3) + (r() - 0.5) * 2))) : undefined,
+      trail: [{ at: opened, text: `Sent by the parent. Went to ${owner}.` }, ...(done ? [{ at: addDays(opened, took), text: `${owner} replied and closed it. The parent was told.` }] : [])],
     });
   }
 
@@ -527,7 +537,7 @@ function seedRaw(): Db {
 
 /* ---------- Store ---------- */
 const KEY = "ep.db";
-const VERSION = 8;
+const VERSION = 9;
 const listeners = new Set<() => void>();
 let cache: Db | null = null;
 const EMPTY = { v: 0 } as Db;
@@ -755,9 +765,13 @@ export function decide(id: string, by: string, action: string, owner: string, te
     track(d, "Decided on a red flag", `${d.flags.find((x) => x.id === id)?.title}: ${action}`);
     const f = d.flags.find((x) => x.id === id)!;
     f.action = action; f.owner = owner; f.status = "Action planned"; f.verified = true; f.due = addDays(d.today, 3);
-    log(f, by, `Decided: ${action}. Owner: ${owner}.`, d.today);
     const s = f.studentId ? student(d, f.studentId) : undefined;
-    if (s && tellParent) d.notices.unshift({ id: uid(), parentId: s.parentId, text: tellParent, at: d.today, kind: "School" });
+    const told: string[] = [];
+    const o = d.staff.find((x) => x.name === owner);
+    if (o && owner !== by) { d.nudges.unshift({ id: uid(), staffId: o.id, by, text: `${by} asked you to act: ${action}.`, at: d.today }); told.push(`${owner} (app)`); }
+    if (s && tellParent) { d.notices.unshift({ id: uid(), parentId: s.parentId, text: tellParent, at: d.today, kind: "School" }); told.push(`${parentOf(d, s).name} (app${d.waOn.School === false ? "" : " and WhatsApp"})`); }
+    if (s && o && klass(d, s.classId).teacherId !== o.id) { const t = staffOf(d, klass(d, s.classId).teacherId); if (t.name !== by) { d.nudges.unshift({ id: uid(), staffId: t.id, by, text: `For your information: ${action}.`, at: d.today }); told.push(`${t.name} (app)`); } }
+    log(f, by, `Decided: ${action}. Owner: ${owner}.${told.length ? ` Told: ${told.join(", ")}.` : ""}`, d.today);
   });
 }
 export function closeFlag(id: string, by: string, taken: string) {
@@ -789,7 +803,8 @@ export const coverKey = (s: Slot) => `${s.classId}|${s.period}`;
 /** Who actually teaches each slot today, after leave and cover. */
 export function todaySlots(d: Db, campusId: string) {
   return timetable(d, campusId).map((s) => {
-    const away = !!s.teacherId && onLeave(d, s.teacherId);
+    /* Approved leave, or marked absent this morning, both empty the teacher's periods */
+    const away = !!s.teacherId && (onLeave(d, s.teacherId) || (d.staffAtt[s.teacherId] ?? "").endsWith("A"));
     const cover = away ? d.cover[coverKey(s)] : undefined;
     return { ...s, away, cover, teaching: away ? cover ?? null : s.teacherId };
   });
@@ -966,10 +981,13 @@ export function scan(d: Db) {
   const R = d.rules;
   const has = (rule: string) => d.flags.some((f) => f.rule === rule);
   const raise = (rule: string, f: Omit<Flag, "id" | "created" | "log" | "verified" | "status" | "rule">, tellParent?: string) => {
-    if (has(rule)) return;
+    if (has(rule)) return false;
     d.flags.unshift({ ...f, id: `f-${rule.replace(/[^a-z0-9-]/gi, "-")}`, rule, created: d.today, status: "New", verified: false, log: [{ at: d.today, by: "EduPulse", text: "Raised automatically from school records." }] });
     const s = f.studentId ? d.students.find((x) => x.id === f.studentId) : undefined;
     if (s && tellParent) d.notices.unshift({ id: uid(), parentId: s.parentId, text: tellParent, at: d.today, kind: "School" });
+    const owner = d.staff.find((x) => x.name === f.owner);
+    if (owner) d.nudges.unshift({ id: uid(), staffId: owner.id, by: "EduPulse", text: `New red flag for you: ${f.title}. ${f.action ?? ""}`.trim(), at: d.today });
+    return true;
   };
   const prName = (cid: string) => staffOf(d, campus(d, cid).principal).name;
   const teacherOf = (classId: string) => staffOf(d, klass(d, classId).teacherId);
@@ -999,11 +1017,15 @@ export function scan(d: Db) {
   }
   for (const h of d.homework) {
     /* Homework not checked within the allowed days */
-    if (!h.checked && h.due < addDays(d.today, -R.checkDays)) { const t = teacherOf(h.classId); raise(`check:${h.id}`, { cat: "Teacher operations", campusId: klass(d, h.classId).campusId, staffId: t.id, title: `${t.name}: ${h.title} not checked after ${R.checkDays} days`, evidence: [`Due ${nice(h.due)}`, `${klass(d, h.classId).name}, ${h.subject}`], owner: prName(klass(d, h.classId).campusId), due: addDays(d.today, 1), action: "Remind the teacher and confirm it is checked" }); }
+    if (!h.checked && h.due < addDays(d.today, -R.checkDays)) { const t = teacherOf(h.classId); if (raise(`check:${h.id}`, { cat: "Teacher operations", campusId: klass(d, h.classId).campusId, staffId: t.id, title: `${t.name}: ${h.title} not checked after ${R.checkDays} days`, evidence: [`Due ${nice(h.due)}`, `${klass(d, h.classId).name}, ${h.subject}`], owner: prName(klass(d, h.classId).campusId), due: addDays(d.today, 1), action: "Remind the teacher and confirm it is checked" })) d.nudges.unshift({ id: uid(), staffId: t.id, by: "EduPulse", text: `Homework past its checking deadline: ${h.title} (${klass(d, h.classId).name}). Please check it today.`, at: d.today }); }
   }
   for (const q of d.requests) {
     /* A parent query past the allowed days */
-    if (q.kind !== "Supply" && q.status !== "Resolved" && q.opened && q.opened < addDays(d.today, -R.queryDays)) raise(`query:${q.id}`, { cat: "Parent service", campusId: q.campusId, studentId: q.studentId, title: `${q.kind} not answered in ${R.queryDays} days: ${q.subject}`, evidence: [`Opened ${nice(q.opened)}`, `Owner: ${q.owner}`], owner: prName(q.campusId), due: addDays(d.today, 1), action: `Make sure ${q.owner} answers today` });
+    if (q.kind !== "Supply" && q.status !== "Resolved" && q.opened && q.opened < addDays(d.today, -R.queryDays)) if (raise(`query:${q.id}`, { cat: "Parent service", campusId: q.campusId, studentId: q.studentId, title: `${q.kind} not answered in ${R.queryDays} days: ${q.subject}`, evidence: [`Opened ${nice(q.opened)}`, `Owner: ${q.owner}`], owner: prName(q.campusId), due: addDays(d.today, 1), action: `Make sure ${q.owner} answers today` })) {
+      (q.trail ??= []).push({ at: d.today, text: `Not answered in ${R.queryDays} days. Escalated to ${prName(q.campusId)}.` });
+      const o = d.staff.find((x) => x.name === q.owner);
+      if (o && o.name !== prName(q.campusId)) d.nudges.unshift({ id: uid(), staffId: o.id, by: "EduPulse", text: `Parent ${q.kind.toLowerCase()} "${q.subject}" is past its answer date. The principal has been told.`, at: d.today });
+    }
   }
   for (const c of d.campuses) {
     const a = admissions(d, [c.id]);
@@ -1029,7 +1051,7 @@ export function scan(d: Db) {
 }
 
 /* ---------- Audit, WhatsApp, behaviour and the student view ---------- */
-const ROLE_NAME: Record<Role, string> = { office: "Head office", principal: "Principal", coordinator: "Coordinator", teacher: "Teacher", montessori: "Montessori teacher", accounts: "Accounts", inclusion: "Inclusion lead", parent: "Parent", student: "Student" };
+const ROLE_NAME: Record<Role, string> = { office: "Head office", principal: "Principal", section: "Section head", coordinator: "Coordinator", teacher: "Teacher", montessori: "Montessori teacher", accounts: "Accounts", inclusion: "Inclusion lead", parent: "Parent", student: "Student" };
 /** Who is signed in, for the audit trail. */
 function who(d: Db) {
   const ss = sget();
@@ -1059,3 +1081,187 @@ export function logBehaviour(x: Omit<Behaviour, "id" | "date">) {
   });
 }
 export const concerns = (d: Db, sid: string, days = 14) => d.behaviour.filter((b) => b.studentId === sid && b.kind === "Concern" && b.date >= addDays(d.today, -days));
+
+
+/* ---------- Parent queries: who answers, and the trail the parent can see ---------- */
+export const QUERY_TOPICS: { key: string; label: string; to: "teacher" | "accounts" | "principal" }[] = [
+  { key: "learning", label: "Learning and homework", to: "teacher" },
+  { key: "behaviour", label: "Behaviour or friendships", to: "teacher" },
+  { key: "meeting", label: "Meeting the teacher", to: "teacher" },
+  { key: "fees", label: "Fees and payments", to: "accounts" },
+  { key: "transport", label: "Transport", to: "principal" },
+  { key: "other", label: "Something else", to: "principal" },
+];
+/** Learning goes to the class teacher, fees to accounts, everything else to the principal. */
+export function routeQuery(d: Db, studentId: string, topic: string): Staff {
+  const s = student(d, studentId)!;
+  const to = QUERY_TOPICS.find((t) => t.key === topic)?.to ?? "principal";
+  if (to === "teacher") return staffOf(d, klass(d, s.classId).teacherId);
+  if (to === "accounts") return d.staff.find((x) => x.role === "accounts")!;
+  return principalOf(d, s.campusId);
+}
+export function raiseQuery(studentId: string, kind: "Request" | "Complaint", topic: string, subject: string, text: string) {
+  mutate((d) => {
+    const s = student(d, studentId)!;
+    const to = routeQuery(d, studentId, topic);
+    const due = addDays(d.today, d.rules.queryDays);
+    const first = s.name.split(" ")[0];
+    d.requests.unshift({ id: uid(), kind, campusId: s.campusId, from: `Parent of ${s.name}`, studentId, subject, text, owner: to.name, due, status: "Open", replies: [], opened: d.today, topic, trail: [{ at: d.today, text: `Sent by ${parentOf(d, s).name}. Went to ${to.name}, ${to.title.toLowerCase()}.` }] });
+    d.nudges.unshift({ id: uid(), staffId: to.id, by: "EduPulse", text: `New parent ${kind.toLowerCase()} about ${first}: "${subject}". Please answer by ${nice(due)}.`, at: d.today });
+    d.notices.unshift({ id: uid(), parentId: s.parentId, text: `Your ${kind.toLowerCase()} "${subject}" went to ${to.name}. You will hear back by ${nice(due)}.`, at: d.today, kind: "Request" });
+  });
+}
+export function answerQuery(id: string, by: string, text: string, close: boolean) {
+  mutate((d) => {
+    const q = d.requests.find((x) => x.id === id)!;
+    q.replies.push({ by, text, at: d.today });
+    q.status = close ? "Resolved" : "In progress";
+    if (close) q.resolvedOn = d.today;
+    (q.trail ??= []).push({ at: d.today, text: close ? `${by} answered and closed it. The parent was told.` : `${by} replied. The parent was told.` });
+    const s = q.studentId ? student(d, q.studentId) : undefined;
+    if (s) d.notices.unshift({ id: uid(), parentId: s.parentId, text: `Reply about "${q.subject}" from ${by}: ${text}`, at: d.today, kind: "Request" });
+    track(d, close ? "Closed a parent query" : "Replied to a parent query", q.subject);
+  });
+}
+export function passQuery(id: string, by: string, staffId: string) {
+  mutate((d) => {
+    const q = d.requests.find((x) => x.id === id)!;
+    const to = staffOf(d, staffId);
+    q.owner = to.name;
+    (q.trail ??= []).push({ at: d.today, text: `${by} passed it to ${to.name}.` });
+    d.nudges.unshift({ id: uid(), staffId: to.id, by, text: `${by} passed you a parent query: "${q.subject}". Please answer by ${nice(q.due)}.`, at: d.today });
+    const s = q.studentId ? student(d, q.studentId) : undefined;
+    if (s) d.notices.unshift({ id: uid(), parentId: s.parentId, text: `Your query "${q.subject}" is now with ${to.name}.`, at: d.today, kind: "Request" });
+  });
+}
+export function rateQuery(id: string, n: number) {
+  mutate((d) => { const q = d.requests.find((x) => x.id === id)!; q.rating = n; (q.trail ??= []).push({ at: d.today, text: `The parent rated the answer ${n} out of 5.` }); });
+}
+
+/* ---------- Who was told what: one log of every alert ---------- */
+export type Sent = { id: string; at: string; to: string; toRole: string; text: string; channels: string[]; by: string; campusId?: string };
+export function sentLog(d: Db, campusIds: string[]): Sent[] {
+  const out: Sent[] = [];
+  for (const n of d.notices) {
+    const p = d.parents.find((x) => x.id === n.parentId);
+    const kid = p ? d.students.find((x) => p.childIds.includes(x.id)) : undefined;
+    if (!p || !kid || !campusIds.includes(kid.campusId)) continue;
+    const wa = d.whatsapp.find((w) => w.parentId === p.id && w.text === n.text);
+    out.push({ id: n.id, at: n.at, to: p.name, toRole: "Parent", text: n.text, channels: wa ? ["App", wa.status === "Failed" ? "WhatsApp (failed)" : "WhatsApp"] : ["App"], by: n.kind, campusId: kid.campusId });
+  }
+  for (const x of d.nudges) {
+    const t = d.staff.find((y) => y.id === x.staffId);
+    if (!t || (t.campusId && !campusIds.includes(t.campusId))) continue;
+    out.push({ id: x.id, at: x.at, to: t.name, toRole: t.title.split(",")[0], text: x.text, channels: ["App"], by: x.by, campusId: t.campusId });
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+/** A person's own inbox: what the school sent them. */
+export function inboxFor(d: Db, role: Role, id: string) {
+  if (role === "parent") return d.notices.filter((n) => n.parentId === id).map((n) => ({ id: n.id, at: n.at, text: n.text, from: n.kind }));
+  if (role === "student") return [];
+  return d.nudges.filter((n) => n.staffId === id).map((n) => ({ id: n.id, at: n.at, text: n.text, from: n.by }));
+}
+
+/* ---------- Falling behind: expected against actual, with the likely reasons ---------- */
+export const EXPECTED = 60;
+export type Reason = { key: string; title: string; evidence: string; weight: "High" | "Medium" | "Low" };
+export type BehindRow = {
+  s: Student; avg: number; level: "Falling behind" | "Watch" | "On track"; tests: { title: string; subject: string; date: string; pct: number; classPct: number }[];
+  subjects: { name: string; pct: number }[]; topics: { subject: string; topic: string; pct: number; classPct: number }[];
+  att: number; hw: { done: number; due: number }; concerns: number; participation: number; reasons: Reason[]; drop: number;
+};
+export function behind(d: Db, s: Student): BehindRow {
+  const as = d.assessments.filter((a) => a.classId === s.classId && a.stage === "released" && a.marks[s.id]).sort((a, b) => a.date.localeCompare(b.date));
+  const cls = d.students.filter((x) => x.classId === s.classId);
+  const tests = as.map((a) => ({ title: a.title, subject: a.subject, date: a.date, pct: pct(total(a, s.id), maxOf(a)), classPct: classAvg(a) }));
+  const avg = tests.length ? Math.round(tests.reduce((x, t) => x + t.pct, 0) / tests.length) : 0;
+  const subjects = tests.map((t) => ({ name: t.subject, pct: t.pct }));
+  const topics = as.flatMap((a) => a.topics.map((tp, i) => ({ subject: a.subject, topic: tp.name, pct: pct(a.marks[s.id][i], tp.max), classPct: topicAvg(a, i) }))).sort((a, b) => a.pct - a.classPct - (b.pct - b.classPct));
+  const row = (d.att[s.id] ?? "").replace(/\?/g, "");
+  const att = row.length ? pct(row.split("").filter((c) => c !== "A").length, row.length) : 100;
+  const past = d.homework.filter((h) => h.classId === s.classId && h.due < d.today);
+  const hw = { done: past.filter((h) => h.subs[s.id] === "done" || h.subs[s.id] === "late").length, due: past.length };
+  const cs = concerns(d, s.id, 30).length;
+  const ev = d.lessons.filter((l) => l.classId === s.classId && l.evidence[s.id]);
+  const participation = ev.length ? pct(ev.filter((l) => l.evidence[s.id] === "yes").length, ev.length) : Math.round(Math.min(95, s.ab * 100));
+  const drop = tests.length >= 2 ? Math.round(tests.slice(0, -1).reduce((x, t) => x + t.pct, 0) / (tests.length - 1)) - tests[tests.length - 1].pct : 0;
+  const reasons: Reason[] = [];
+  const gap = topics[0];
+  if (gap && gap.classPct - gap.pct >= 15) reasons.push({ key: "topic", title: `A gap in ${gap.topic.toLowerCase()}`, evidence: `${gap.pct}% in ${gap.topic} (${gap.subject}) against a class average of ${gap.classPct}%`, weight: "High" });
+  if (att < 90) reasons.push({ key: "att", title: "Missed learning time", evidence: `Attendance ${att}% over the last ${row.length} school days`, weight: att < 82 ? "High" : "Medium" });
+  if (hw.due && hw.done / hw.due < 0.75) reasons.push({ key: "hw", title: "Practice at home is not happening", evidence: `${hw.due - hw.done} of ${hw.due} homework tasks not done`, weight: hw.done / hw.due < 0.5 ? "High" : "Medium" });
+  if (drop >= 8) reasons.push({ key: "drop", title: "Results are dropping", evidence: `Latest test ${tests[tests.length - 1].pct}%, ${drop} points below the earlier average`, weight: drop >= 15 ? "High" : "Medium" });
+  if (cs) reasons.push({ key: "beh", title: "Attention or behaviour in class", evidence: `${cs} behaviour ${cs === 1 ? "note" : "notes"} in the last 30 days`, weight: cs >= 3 ? "High" : "Low" });
+  if (!reasons.length && avg < EXPECTED) reasons.push({ key: "pace", title: "A slower pace across subjects", evidence: `Average ${avg}% with no single gap, steady attendance and homework`, weight: "Medium" });
+  const level = avg && (avg < EXPECTED - 12 || (avg < EXPECTED && drop >= 8)) ? "Falling behind" : avg && avg < EXPECTED ? "Watch" : "On track";
+  return { s, avg, level, tests, subjects, topics, att, hw, concerns: cs, participation, reasons, drop };
+}
+export function behindList(d: Db, ids: Set<string> | string[]) {
+  const set = ids instanceof Set ? ids : new Set(ids);
+  return d.students.filter((s) => set.has(s.id) && !s.classId.endsWith("m1")).map((s) => behind(d, s)).filter((b) => b.level !== "On track").sort((a, b) => a.avg - b.avg);
+}
+const ACTIVITY_BANK: Record<string, string[]> = {
+  Fractions: ["Fraction strips: build halves, quarters and eighths", "Pizza slices: add two fractions with pictures first", "Five-minute fraction warm-up at the start of each maths lesson"],
+  "Word problems": ["Read, draw, solve: draw the problem before working it out", "One real-life word problem a day, read aloud", "Underline the numbers and circle the question"],
+  Decimals: ["Money shop: prices with rupees and paisa", "Place-value chart with counters"],
+  Geometry: ["Measure angles around the classroom", "Shape hunt with a partner"],
+  Comprehension: ["Read a short passage together and ask three questions", "Picture-to-story: tell the story before reading it", "Paired reading with a stronger reader"],
+  Grammar: ["Sentence building with word cards", "Spot the mistake: one sentence a day"],
+  Writing: ["Write three sentences about a picture", "Plan with a mind map before writing"],
+  Vocabulary: ["Word of the day with a drawing", "Match words to pictures"],
+  "Living things": ["Label a plant on a real leaf", "Sort animals by where they live"],
+  Matter: ["Solid, liquid, gas sorting game"],
+  Forces: ["Push and pull hunt in the playground", "Three short forces practice sets in the app"],
+};
+/** The suggested plan for the teacher: two targets from the weakest topics, activities and strategies matched to the reasons. */
+export function aiPlan(d: Db, b: BehindRow) {
+  const weak = b.topics.filter((t) => t.pct < Math.max(EXPECTED, t.classPct - 10)).slice(0, 2);
+  const targets = weak.map((t) => ({ subject: t.subject, topic: t.topic, now: t.pct, goal: Math.min(100, Math.max(EXPECTED, t.pct + 20)) }));
+  const activities = weak.flatMap((t) => (ACTIVITY_BANK[t.topic] ?? [`Short daily practice in ${t.topic.toLowerCase()}`]).slice(0, 2).map((a) => ({ topic: t.topic, text: a })));
+  const strategies: string[] = ["Small group of three for ten minutes, three times a week", "Praise effort out loud when the child tries"];
+  if (b.reasons.some((r) => r.key === "att")) strategies.push("A catch-up pack for the lessons missed, and a call to the parents about attendance");
+  if (b.reasons.some((r) => r.key === "hw")) strategies.push("Start homework in the last five minutes of class, so the child leaves knowing how");
+  if (b.reasons.some((r) => r.key === "beh")) strategies.push("Seat near the teacher, with one clear job during group work");
+  if (b.reasons.some((r) => r.key === "drop")) strategies.push("A quick chat with the child about what changed");
+  const home = weak[0] ? `At home: ten minutes on ${weak[0].topic.toLowerCase()} each evening with the worksheet the teacher sends.` : "At home: ten minutes of reading each evening.";
+  const summary = `${b.s.name.split(" ")[0]} is at ${b.avg}% against an expected ${EXPECTED}%. ${b.reasons[0] ? `The clearest reason is ${b.reasons[0].title.toLowerCase()}: ${b.reasons[0].evidence}.` : ""}`;
+  return { targets, activities, strategies, home, summary, review: addDays(d.today, 14) };
+}
+export function startAiPlan(studentId: string, by: string) {
+  mutate((d) => {
+    const s = student(d, studentId)!;
+    const b = behind(d, s);
+    const p = aiPlan(d, b);
+    const t = p.targets[0];
+    d.plans.unshift({
+      id: uid(), studentId, area: t?.subject ?? "Learning", gap: t ? `${t.topic} below the expected level` : "Below the expected level across subjects",
+      baseline: t ? `${t.now}% in ${t.topic}` : `${b.avg}% average`, target: t ? `${t.goal}% in ${t.topic} by the review` : `${EXPECTED}% average`,
+      strategies: [...p.activities.map((a) => a.text), ...p.strategies].join("; "), schedule: "10 minutes, three times a week", owner: by, start: d.today, review: p.review,
+      status: "Active", restricted: false, sessions: [], source: "AI", subject: t?.subject, topic: t?.topic, baselinePct: t?.now ?? b.avg, targetPct: t?.goal ?? EXPECTED,
+    });
+    const sh = d.staff.find((x) => x.role === "section" && x.campusId === s.campusId && x.grades?.includes(klass(d, s.classId).grade));
+    if (sh) d.nudges.unshift({ id: uid(), staffId: sh.id, by, text: `${by} started a learning plan for ${s.name}. Please review and approve it.`, at: d.today });
+    d.notices.unshift({ id: uid(), parentId: s.parentId, text: `${s.name.split(" ")[0]}'s teacher has started a short learning plan. ${p.home}`, at: d.today, kind: "School" });
+    track(d, "Started a learning plan", `${s.name}: ${t?.topic ?? "general"}`);
+  });
+}
+export function approvePlan(id: string, by: string) {
+  mutate((d) => {
+    const p = d.plans.find((x) => x.id === id)!; p.approvedBy = by;
+    const o = d.staff.find((x) => x.name === p.owner);
+    if (o) d.nudges.unshift({ id: uid(), staffId: o.id, by, text: `${by} approved the learning plan for ${student(d, p.studentId)!.name}.`, at: d.today });
+    track(d, "Approved a learning plan", student(d, p.studentId)!.name);
+  });
+}
+/** The latest result on the plan's topic, so the review compares numbers, not opinions. */
+export function planNow(d: Db, p: Plan) {
+  const nums = p.sessions.map((x) => { const m = x.score.match(/(\d+)\s*(?:of|\/)\s*(\d+)/); return m ? pct(+m[1], +m[2]) : /^\d+%$/.test(x.score) ? parseInt(x.score) : null; }).filter((x): x is number => x !== null);
+  const base = p.baselinePct ?? (() => { const m = p.baseline.match(/(\d+)\s*(?:of|\/)\s*(\d+)/); return m ? pct(+m[1], +m[2]) : undefined; })();
+  const goal = p.targetPct ?? (() => { const m = p.target.match(/(\d+)\s*(?:of|\/)\s*(\d+)/); return m ? pct(+m[1], +m[2]) : undefined; })();
+  const now = nums.length ? nums[nums.length - 1] : base;
+  if (base === undefined || goal === undefined || now === undefined) return null;
+  const moved = goal === base ? 0 : Math.round(((now - base) / (goal - base)) * 100);
+  const verdict = now >= goal ? "Target met: close the plan" : moved >= 40 ? "Improving: continue" : moved > 0 ? "Some progress: adapt the strategies" : "No change yet: change the plan or ask for help";
+  return { base, now, goal, moved, verdict, points: [base, ...nums] };
+}

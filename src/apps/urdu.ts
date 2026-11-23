@@ -217,7 +217,8 @@ export const UR: Record<string, string> = {
   "Search a name, action or detail": "نام، کارروائی یا تفصیل تلاش کریں", "Clear routines; group work well managed; two pupils off task at the back.": "واضح معمولات؛ گروپ ورک اچھا رہا؛ پیچھے دو بچے توجہ سے ہٹے ہوئے۔",
 };
 
-type P = [RegExp, (m: RegExpMatchArray) => string];
+/* A pattern may return null to say "not this one", and the next pattern is tried */
+type P = [RegExp, (m: RegExpMatchArray) => string | null];
 const PATTERNS: P[] = [
   [/^Good morning, (.+)$/, (m) => `صبح بخیر، ${tr(m[1])}`],
   [/^Assalam o alaikum, (.+)$/, (m) => `السلام علیکم، ${tr(m[1])}`],
@@ -470,7 +471,6 @@ PATTERNS.unshift(
   [/^Where the (\d+) minutes go$/, (m) => `${m[1]} منٹ کہاں جاتے ہیں`],
   [/^(\d+): plan small-group work$/, (m) => `${m[1]}: چھوٹے گروپ کا کام طے کریں`],
   [/^(\d+) tubs of playdough, (\d+) tracing sheets \(m to s\), (\d+) paper plates, toy cars set$/, (m) => `پلے ڈو کے ${m[1]} ڈبے، ${m[2]} ٹریسنگ شیٹس (m سے s)، ${m[3]} کاغذی پلیٹیں، کھلونا گاڑیوں کا سیٹ`],
-  [/^with (.+)$/, (m) => `${tr(m[1])} کے ساتھ`],
   [/^Report from (.+)$/, (m) => `${tr(m[1])} کی رپورٹ`],
   [/^To pay: (.+)$/, (m) => `ادا کرنا ہے: ${tr(m[1])}`],
   [/^Free slots with (.+)$/, (m) => `${tr(m[1])} کے ساتھ خالی وقت`],
@@ -483,6 +483,245 @@ PATTERNS.unshift(
   [/^([\d:]+) to ([\d:]+)$/, (m) => `${m[1]} سے ${m[2]}`],
   [/^Reteach: (.+)$/, (m) => `دوبارہ پڑھائیں: ${tr(m[1])}`],
   [/^(.+), each quarter$/, (m) => `${tr(m[1])}، ہر سہ ماہی`],
+);
+
+/* ---------- Round 3: section head, falling behind, cover and homework boards, queries, who was told, the assistant ---------- */
+Object.assign(NAME, { Adeel: "عدیل", Naveed: "نوید", Asif: "آصف", Imtiaz: "امتیاز", Faisal: "فیصل", Shahid: "شاہد", Waqas: "وقاص" });
+Object.assign(UR, {
+  "Falling behind": "پیچھے رہ جانے والے", "Watch": "نظر رکھیں", "Learning plans": "تعلیمی منصوبے", "Cover board": "متبادل بورڈ", "Who was told": "کس کو بتایا گیا",
+  "Homework board": "ہوم ورک بورڈ", "Section head": "سیکشن ہیڈ", "Middle section": "مڈل سیکشن", "Section head, Middle section": "سیکشن ہیڈ، مڈل سیکشن", "Network director": "نیٹ ورک ڈائریکٹر",
+  "How it works": "یہ کیسے کام کرتا ہے", "How this works": "یہ کیسے کام کرتا ہے", "Notifications": "اطلاعات", "Everything the school sent you, newest first.": "اسکول نے آپ کو جو کچھ بھیجا، تازہ ترین پہلے۔",
+  "Nothing yet.": "ابھی کچھ نہیں۔", "Each workflow in four steps: who does what, and who is told.": "ہر کام چار مراحل میں: کون کیا کرتا ہے، اور کس کو بتایا جاتا ہے۔",
+  "Reminders for you today": "آج آپ کے لیے یاد دہانیاں", "Record:": "درج کریں:",
+
+  /* How it works */
+  "Reminders: who gets told, and how": "یاد دہانیاں: کس کو بتایا جاتا ہے، اور کیسے", "Principal, coordinator, section head": "پرنسپل، کوآرڈینیٹر، سیکشن ہیڈ",
+  "You press Remind or pick an action": "آپ یاد دہانی دبائیں یا کوئی کارروائی چنیں", "Next to a teacher, a class or a child, choose what should happen.": "استاد، کلاس یا بچے کے ساتھ چنیں کہ کیا ہونا چاہیے۔",
+  "The right person is told": "صحیح شخص کو بتایا جاتا ہے", "Teachers get a note in their app. Parents get it in the app and on WhatsApp. The screen shows who was told.": "اساتذہ کو ان کی ایپ میں نوٹ ملتا ہے۔ والدین کو ایپ اور واٹس ایپ پر۔ اسکرین دکھاتی ہے کس کو بتایا گیا۔",
+  "It is kept on record": "یہ ریکارڈ میں رہتا ہے", "Every reminder is saved with the date, so you can see it under Who was told.": "ہر یاد دہانی تاریخ کے ساتھ محفوظ ہوتی ہے، آپ اسے \"کس کو بتایا گیا\" میں دیکھ سکتے ہیں۔",
+  "It clears itself": "یہ خود ہٹ جاتا ہے", "When the teacher does the work, the item leaves your list on its own.": "جب استاد کام کر لے، تو یہ آپ کی فہرست سے خود ہٹ جاتا ہے۔",
+  "Parent queries: from question to answer": "والدین کے سوالات: سوال سے جواب تک", "Parents, teachers, principal": "والدین، اساتذہ، پرنسپل",
+  "The parent asks in the app": "والدین ایپ میں پوچھتے ہیں", "They pick the child and the topic, and write the question.": "وہ بچہ اور موضوع چنتے ہیں اور سوال لکھتے ہیں۔",
+  "It goes to the right person": "یہ صحیح شخص کے پاس جاتا ہے", "Learning, behaviour and meetings go to the class teacher. Fees go to accounts. Transport and anything else go to the principal.": "پڑھائی، رویّہ اور ملاقاتیں کلاس ٹیچر کے پاس۔ فیس اکاؤنٹس کے پاس۔ ٹرانسپورٹ اور باقی سب پرنسپل کے پاس۔",
+  "The teacher answers": "استاد جواب دیتا ہے", "The teacher replies in the app, or passes it to a colleague. The parent is told at every step, in the app and on WhatsApp.": "استاد ایپ میں جواب دیتا ہے یا کسی ساتھی کو بھیج دیتا ہے۔ والدین کو ہر مرحلے پر ایپ اور واٹس ایپ پر بتایا جاتا ہے۔",
+  "Late answers go up": "دیر والے جواب اوپر جاتے ہیں", "If there is no answer within the set days, the principal gets a red flag. The parent rates the answer once it is closed.": "مقررہ دنوں میں جواب نہ آئے تو پرنسپل کو انتباہ ملتا ہے۔ بند ہونے پر والدین جواب کی درجہ بندی کرتے ہیں۔",
+  "Classes without a teacher": "بغیر استاد کی کلاسیں", "Principal, coordinator, head office": "پرنسپل، کوآرڈینیٹر، ہیڈ آفس",
+  "A teacher is away": "استاد غیر حاضر ہے", "Approved leave, or marked absent in the morning, empties their periods straight away.": "منظور شدہ چھٹی، یا صبح غیر حاضری، فوراً ان کے پیریڈ خالی کر دیتی ہے۔",
+  "The board shows the gaps": "بورڈ خالی پیریڈ دکھاتا ہے", "Red periods have no teacher. The current period is highlighted, so the urgent ones are first.": "سرخ پیریڈ میں استاد نہیں۔ موجودہ پیریڈ نمایاں ہے، تاکہ فوری والے پہلے نظر آئیں۔",
+  "Cover is assigned": "متبادل لگایا جاتا ہے", "One button picks the free teacher with the lightest day for each gap. You can change any choice.": "ایک بٹن ہر خالی پیریڈ کے لیے سب سے کم مصروف فارغ استاد چنتا ہے۔ آپ کوئی بھی انتخاب بدل سکتے ہیں۔",
+  "The cover teacher is told": "متبادل استاد کو بتایا جاتا ہے", "They get the class, period and subject in their app. The gap turns green.": "انہیں ایپ میں کلاس، پیریڈ اور مضمون ملتا ہے۔ خالی خانہ سبز ہو جاتا ہے۔",
+  "Homework: set, done, checked": "ہوم ورک: دیا، کیا، چیک ہوا", "Teachers, principal, coordinator": "اساتذہ، پرنسپل، کوآرڈینیٹر",
+  "The teacher sets homework": "استاد ہوم ورک دیتا ہے", "In My class > Homework, with a due date. Parents see it at once.": "میری کلاس > ہوم ورک میں، آخری تاریخ کے ساتھ۔ والدین فوراً دیکھ لیتے ہیں۔",
+  "Children hand it in": "بچے جمع کراتے ہیں", "The teacher marks who did it. Two missed in a row raises a red flag and the parent is told.": "استاد درج کرتا ہے کس نے کیا۔ مسلسل دو بار نہ کرنے پر انتباہ بنتا ہے اور والدین کو بتایا جاتا ہے۔",
+  "The teacher checks it": "استاد چیک کرتا ہے", "Mark checked when it is marked. If it is not checked within the set days, the teacher gets an automatic alert.": "چیک ہونے پر \"چیک ہو گیا\" لگائیں۔ مقررہ دنوں میں چیک نہ ہو تو استاد کو خودکار الرٹ ملتا ہے۔",
+  "The principal sees everything": "پرنسپل سب کچھ دیکھتا ہے", "The homework board shows what is waiting, what is late and who was reminded, for every class.": "ہوم ورک بورڈ ہر کلاس کے لیے دکھاتا ہے کیا باقی ہے، کیا دیر سے ہے اور کس کو یاد دلایا گیا۔",
+  "A child falling behind": "پیچھے رہ جانے والا بچہ", "Teacher, section head": "استاد، سیکشن ہیڈ",
+  "Evidence from class": "کلاس سے ثبوت", "Test marks, homework, attendance, participation and behaviour notes are recorded as part of the day.": "ٹیسٹ کے نمبر، ہوم ورک، حاضری، شرکت اور رویّے کے نوٹس روز کے کام میں درج ہوتے ہیں۔",
+  "The app compares": "ایپ موازنہ کرتی ہے", "Each child's results are set against the expected level, and the likely reasons are listed with their evidence.": "ہر بچے کے نتائج متوقع سطح سے ملائے جاتے ہیں، اور ممکنہ وجوہات ثبوت کے ساتھ دی جاتی ہیں۔",
+  "A plan in one click": "ایک کلک میں منصوبہ", "The teacher gets a suggested plan: targets, activities, strategies and a review date. The section head approves it.": "استاد کو تجویز کردہ منصوبہ ملتا ہے: ہدف، سرگرمیاں، حکمت عملی اور جائزے کی تاریخ۔ سیکشن ہیڈ اسے منظور کرتا ہے۔",
+  "Did it help?": "کیا اس سے فائدہ ہوا؟", "On the review date the new result is compared with the start and the target. Continue, change or close.": "جائزے کی تاریخ پر نیا نتیجہ آغاز اور ہدف سے ملایا جاتا ہے۔ جاری رکھیں، بدلیں یا بند کریں۔",
+  "Everyone with a list": "ہر وہ شخص جس کی فہرست ہے", "The app notices": "ایپ نوٹ کرتی ہے", "Rules in Settings watch the records: absences, missed homework, falling results, late queries and more.": "ترتیبات کے اصول ریکارڈ پر نظر رکھتے ہیں: غیر حاضری، نامکمل ہوم ورک، گرتے نتائج، دیر والے سوالات اور مزید۔",
+  "An owner is set": "ذمہ دار مقرر ہوتا ہے", "Each flag has one owner and a due date. The owner is told in their app.": "ہر انتباہ کا ایک ذمہ دار اور آخری تاریخ ہے۔ ذمہ دار کو ایپ میں بتایا جاتا ہے۔",
+  "Someone decides": "کوئی فیصلہ کرتا ہے", "The owner records what will happen. People who need to know are told.": "ذمہ دار درج کرتا ہے کیا ہوگا۔ جن کو جاننا ضروری ہے انہیں بتایا جاتا ہے۔",
+  "Late flags go up": "دیر والے انتباہ اوپر جاتے ہیں", "A flag past its date moves up to head office.": "تاریخ گزرا انتباہ ہیڈ آفس جاتا ہے۔",
+
+  /* Falling behind */
+  "expected": "متوقع", "Expected": "متوقع", "No plan yet": "ابھی منصوبہ نہیں", "Plan started": "منصوبہ شروع", "Plan approved": "منصوبہ منظور", "more than 12 points below": "12 پوائنٹس سے زیادہ کم",
+  "just below expected": "متوقع سے تھوڑا کم", "With a plan": "منصوبے کے ساتھ", "Plans waiting for approval": "منظوری کے منتظر منصوبے", "Below the expected level": "متوقع سطح سے کم",
+  "No children here. Everyone is at or near the expected level.": "یہاں کوئی بچہ نہیں۔ سب متوقع سطح پر یا اس کے قریب ہیں۔", "All children": "تمام بچے",
+  "Teacher view: learning plan": "استاد کا منظر: تعلیمی منصوبہ", "Section head view: full analysis": "سیکشن ہیڈ کا منظر: مکمل تجزیہ", "AI summary": "اے آئی خلاصہ", "Current progress": "موجودہ پیش رفت",
+  "Target skills": "ہدف کی مہارتیں", "Suggested activities": "تجویز کردہ سرگرمیاں", "Teaching strategies": "تدریسی حکمت عملی", "Review and next step": "جائزہ اور اگلا قدم", "Start this plan": "یہ منصوبہ شروع کریں",
+  "You can change any part of it after.": "آپ بعد میں اس کا کوئی بھی حصہ بدل سکتے ہیں۔", "Open the plan": "منصوبہ کھولیں", "Open the plan (approved)": "منصوبہ کھولیں (منظور شدہ)", "Waiting for the section head": "سیکشن ہیڈ کا انتظار",
+  "No single weak topic. Work on general practice.": "کوئی ایک کمزور موضوع نہیں۔ عمومی مشق کریں۔", "last 20 days": "پچھلے 20 دن", "last 30 days": "پچھلے 30 دن", "learning goals met": "تعلیمی اہداف پورے",
+  "Behaviour notes": "رویّے کے نوٹس", "Progress over time": "وقت کے ساتھ پیش رفت", "Where the gaps are": "کمی کہاں ہے", "Gap": "فرق", "Possible reasons": "ممکنہ وجوہات",
+  "Suggested from the records. A teacher confirms before anyone acts.": "ریکارڈ سے تجویز۔ کارروائی سے پہلے استاد تصدیق کرتا ہے۔", "AI recommendation": "اے آئی کی سفارش", "Next actions": "اگلے اقدامات",
+  "Meet the parents": "والدین سے ملیں", "Observe a lesson": "سبق کا مشاہدہ کریں", "Add to a remedial class": "تلافی کلاس میں شامل کریں", "Approve the plan": "منصوبہ منظور کریں",
+  "Needs two tests to draw a line.": "لکیر کے لیے دو ٹیسٹ چاہییں۔", "High": "زیادہ", "Medium": "درمیانہ", "Analysis": "تجزیہ", "Asked": "کہہ دیا",
+  "Missed learning time": "پڑھائی کا وقت ضائع ہوا", "Practice at home is not happening": "گھر پر مشق نہیں ہو رہی", "Results are dropping": "نتائج گر رہے ہیں",
+  "Attention or behaviour in class": "کلاس میں توجہ یا رویّہ", "A slower pace across subjects": "تمام مضامین میں سست رفتار",
+  "Fraction strips: build halves, quarters and eighths": "کسر کی پٹیاں: آدھا، چوتھائی اور آٹھواں بنائیں", "Pizza slices: add two fractions with pictures first": "پیزا کے ٹکڑے: پہلے تصویروں سے دو کسور جمع کریں",
+  "Five-minute fraction warm-up at the start of each maths lesson": "ہر ریاضی کے سبق کے آغاز میں پانچ منٹ کسور کی مشق", "Read, draw, solve: draw the problem before working it out": "پڑھیں، بنائیں، حل کریں: حل سے پہلے سوال کی تصویر بنائیں",
+  "One real-life word problem a day, read aloud": "روز ایک حقیقی زندگی کا عبارتی سوال، اونچی آواز میں", "Underline the numbers and circle the question": "ہندسوں کے نیچے لکیر اور سوال کے گرد دائرہ",
+  "Money shop: prices with rupees and paisa": "پیسوں کی دکان: روپے اور پیسے میں قیمتیں", "Place-value chart with counters": "کاؤنٹرز کے ساتھ مقامی قدر کا چارٹ",
+  "Measure angles around the classroom": "کلاس روم میں زاویے ناپیں", "Shape hunt with a partner": "ساتھی کے ساتھ شکلیں ڈھونڈیں",
+  "Read a short passage together and ask three questions": "مل کر ایک مختصر عبارت پڑھیں اور تین سوال پوچھیں", "Picture-to-story: tell the story before reading it": "تصویر سے کہانی: پڑھنے سے پہلے کہانی سنائیں",
+  "Paired reading with a stronger reader": "اچھے پڑھنے والے کے ساتھ جوڑی میں پڑھنا", "Sentence building with word cards": "لفظی کارڈز سے جملے بنانا", "Spot the mistake: one sentence a day": "غلطی ڈھونڈیں: روز ایک جملہ",
+  "Write three sentences about a picture": "تصویر کے بارے میں تین جملے لکھیں", "Plan with a mind map before writing": "لکھنے سے پہلے مائنڈ میپ سے منصوبہ بنائیں", "Word of the day with a drawing": "تصویر کے ساتھ آج کا لفظ",
+  "Match words to pictures": "الفاظ کو تصویروں سے ملائیں", "Label a plant on a real leaf": "اصلی پتے پر پودے کے حصوں کے نام", "Sort animals by where they live": "جانوروں کو رہنے کی جگہ کے لحاظ سے الگ کریں",
+  "Solid, liquid, gas sorting game": "ٹھوس، مائع، گیس کا کھیل", "Push and pull hunt in the playground": "میدان میں دھکا اور کھینچنا ڈھونڈیں", "Three short forces practice sets in the app": "ایپ میں قوتوں کی تین مختصر مشقیں",
+  "Short daily practice": "روزانہ مختصر مشق", "Small group of three for ten minutes, three times a week": "تین بچوں کا گروپ، دس منٹ، ہفتے میں تین بار", "Praise effort out loud when the child tries": "بچہ کوشش کرے تو اونچی آواز میں تعریف کریں",
+  "A catch-up pack for the lessons missed, and a call to the parents about attendance": "چھوٹے اسباق کے لیے پیک، اور حاضری کے بارے میں والدین کو کال",
+  "Start homework in the last five minutes of class, so the child leaves knowing how": "کلاس کے آخری پانچ منٹ میں ہوم ورک شروع کرائیں، تاکہ بچہ طریقہ سمجھ کر جائے",
+  "Seat near the teacher, with one clear job during group work": "استاد کے قریب نشست، اور گروپ ورک میں ایک واضح کام", "A quick chat with the child about what changed": "بچے سے مختصر بات کہ کیا بدلا",
+  "At home: ten minutes of reading each evening.": "گھر پر: ہر شام دس منٹ پڑھائی۔", "Below the expected level across subjects": "تمام مضامین میں متوقع سطح سے کم", "10 minutes, three times a week": "10 منٹ، ہفتے میں تین بار",
+  "Started from the falling-behind analysis.": "پیچھے رہ جانے کے تجزیے سے شروع ہوا۔", "See the analysis": "تجزیہ دیکھیں", "Approve this plan": "یہ منصوبہ منظور کریں",
+  "Target met: close the plan": "ہدف پورا: منصوبہ بند کریں", "Improving: continue": "بہتری: جاری رکھیں", "Some progress: adapt the strategies": "کچھ پیش رفت: حکمت عملی بدلیں", "No change yet: change the plan or ask for help": "ابھی فرق نہیں: منصوبہ بدلیں یا مدد لیں",
+  "Meeting requested": "ملاقات کی درخواست", "Remedial class suggested": "تلافی کلاس تجویز", "Asked the teacher to start a plan": "استاد سے منصوبہ شروع کرنے کو کہا", "Reply sent": "جواب بھیج دیا",
+  "Answered and closed": "جواب دے کر بند کیا", "the section head (app)": "سیکشن ہیڈ (ایپ)", "who can now rate the answer": "جو اب جواب کی درجہ بندی کر سکتے ہیں", "the parent": "والدین",
+
+  /* Section head */
+  "Plans to approve": "منظوری کے منصوبے", "Reviews this week": "اس ہفتے کے جائزے", "All clear. Every child below the line has a plan.": "سب ٹھیک ہے۔ حد سے نیچے ہر بچے کا منصوبہ ہے۔", "Your classes": "آپ کی کلاسیں",
+  "average": "اوسط", "attendance": "حاضری", "below the line": "حد سے نیچے", "did the plan help?": "کیا منصوبے سے فائدہ ہوا؟",
+
+  /* Cover board */
+  "Teachers away": "غیر حاضر اساتذہ", "none": "کوئی نہیں", "Periods without a teacher": "بغیر استاد کے پیریڈ", "need cover": "متبادل چاہیے", "all covered": "سب پُر", "Covered by a substitute": "متبادل استاد سے پُر",
+  "Need attention now": "ابھی توجہ چاہیے", "this period or the next": "یہ یا اگلا پیریڈ", "Needs attention now": "ابھی توجہ درکار", "Campus to act": "کیمپس کارروائی کرے", "Give to…": "کس کو دیں…",
+  "Today, period by period": "آج، پیریڈ بہ پیریڈ", "No teacher": "کوئی استاد نہیں", "Teacher in class": "کلاس میں استاد", "Library, games or lab": "لائبریری، کھیل یا لیب", "Who is away": "کون غیر حاضر ہے",
+  "Why": "وجہ", "Periods": "پیریڈ", "Covered": "پُر", "Unwell": "بیمار", "Family wedding": "خاندانی شادی", "Marked absent this morning": "آج صبح غیر حاضر لگے", "Away": "غیر موجود",
+
+  /* Homework board */
+  "What was set, what is waiting to be checked, and who was reminded, for every class.": "ہر کلاس کے لیے: کیا دیا گیا، کیا چیک ہونا باقی ہے، اور کس کو یاد دلایا گیا۔",
+  "Set this week": "اس ہفتے دیا", "of homework past its due date": "تاریخ گزرے ہوم ورک کا", "Waiting to be checked": "چیک ہونے کا منتظر", "Past the checking deadline": "چیک کی آخری تاریخ گزر گئی",
+  "Children missing homework": "ہوم ورک نہ کرنے والے بچے", "Teachers get an automatic alert the day homework passes its checking deadline. You can remind them again.": "چیک کی آخری تاریخ گزرتے ہی اساتذہ کو خودکار الرٹ ملتا ہے۔ آپ دوبارہ یاد دلا سکتے ہیں۔",
+  "Reminded today": "آج یاد دلایا", "Reminded": "یاد دلایا", "Handed in": "جمع کرایا", "Waiting to check": "چیک کا انتظار", "Last alert": "آخری الرٹ", "Remind the teacher and confirm it is checked": "استاد کو یاد دلائیں اور چیک ہونے کی تصدیق کریں",
+
+  /* Who was told */
+  "Every reminder and alert the school sent, to whom, and how. Nothing is sent without being kept here.": "اسکول کی ہر یاد دہانی اور الرٹ، کس کو اور کیسے۔ یہاں درج کیے بغیر کچھ نہیں بھیجا جاتا۔",
+  "To parents": "والدین کو", "app and WhatsApp": "ایپ اور واٹس ایپ", "To staff": "عملے کو", "in their app": "ان کی ایپ میں", "WhatsApp failed": "واٹس ایپ ناکام", "To": "کس کو", "How": "کیسے",
+  "App": "ایپ", "WhatsApp (failed)": "واٹس ایپ (ناکام)", "Nothing sent yet.": "ابھی کچھ نہیں بھیجا۔", "Search a name or message": "نام یا پیغام تلاش کریں", "Staff": "عملہ",
+
+  /* Queries */
+  "Parent queries": "والدین کے سوالات", "Queries parents sent to you. Answer here; the parent is told at once.": "والدین کے آپ کو بھیجے سوالات۔ یہاں جواب دیں؛ والدین کو فوراً بتایا جاتا ہے۔",
+  "Every query, who has it, and whether it is late.": "ہر سوال، کس کے پاس ہے، اور کیا دیر ہو چکی ہے۔", "Waiting for an answer": "جواب کا منتظر", "Answered this month": "اس مہینے جواب دیے", "Answered": "جواب دیا",
+  "All queries": "تمام سوالات", "The query": "سوال", "With": "کس کے پاس", "Answer by": "جواب کی آخری تاریخ", "What happened so far": "اب تک کیا ہوا", "Answer": "جواب", "Write your answer": "اپنا جواب لکھیں",
+  "Send reply": "جواب بھیجیں", "Answer and close": "جواب دیں اور بند کریں", "Not yours? Pass it on": "آپ کا نہیں؟ آگے بھیجیں", "Choose a colleague…": "ساتھی چنیں…", "No details given.": "کوئی تفصیل نہیں دی گئی۔",
+  "Ask the school": "اسکول سے پوچھیں", "Ask a question or raise a concern. You can follow it step by step.": "سوال پوچھیں یا شکایت کریں۔ آپ ہر مرحلہ دیکھ سکتے ہیں۔", "New question": "نیا سوال",
+  "Question or request": "سوال یا درخواست", "Your questions": "آپ کے سوالات", "No questions yet.": "ابھی کوئی سوال نہیں۔", "Replied": "جواب آیا", "How was the answer?": "جواب کیسا تھا؟",
+  "Learning and homework": "پڑھائی اور ہوم ورک", "Behaviour or friendships": "رویّہ یا دوستیاں", "Meeting the teacher": "استاد سے ملاقات", "Fees and payments": "فیس اور ادائیگیاں", "Something else": "کچھ اور",
+  "Extra fractions practice at home": "گھر پر کسور کی اضافی مشق", "Can you suggest a few worksheets we can do at home this week?": "کیا آپ اس ہفتے گھر کے لیے کچھ ورک شیٹس بتا سکتے ہیں؟",
+  "Can I pay in two parts?": "کیا میں دو حصوں میں ادا کر سکتا ہوں؟", "Raised through the parent app.": "والدین کی ایپ سے بھیجا گیا۔", "Sorted. Thank you for letting us know.": "حل ہو گیا۔ بتانے کا شکریہ۔",
+
+  /* Ask EduPulse */
+  "Ask EduPulse": "ایجو پلس سے پوچھیں", "Quick answers from your school's records.": "آپ کے اسکول کے ریکارڈ سے فوری جواب۔", "Ask a question": "سوال پوچھیں",
+  "Is my child in school today?": "کیا میرا بچہ آج اسکول میں ہے؟", "What homework is due?": "کون سا ہوم ورک باقی ہے؟", "What fees are due?": "کون سی فیس واجب ہے؟", "When is the next test?": "اگلا ٹیسٹ کب ہے؟",
+  "Who is absent today?": "آج کون غیر حاضر ہے؟", "How do I ask for leave?": "میں چھٹی کیسے مانگوں؟", "Which children are falling behind?": "کون سے بچے پیچھے رہ گئے ہیں؟", "How many queries are waiting?": "کتنے سوالات باقی ہیں؟",
+  "Which periods have no teacher?": "کن پیریڈز میں استاد نہیں؟", "Attendance is not marked yet today.": "آج ابھی حاضری نہیں لگی۔", "Every period has a teacher today.": "آج ہر پیریڈ میں استاد ہے۔",
+  "Open the cover board and pick a campus.": "متبادل بورڈ کھولیں اور کیمپس چنیں۔", "No child is falling behind right now.": "ابھی کوئی بچہ پیچھے نہیں۔", "No homework due.": "کوئی ہوم ورک باقی نہیں۔",
+  "Nothing is due. Thank you.": "کچھ واجب نہیں۔ شکریہ۔", "Fees are handled by accounts. Parents get reminders in the app and on WhatsApp.": "فیس اکاؤنٹس دیکھتا ہے۔ والدین کو ایپ اور واٹس ایپ پر یاد دہانی ملتی ہے۔",
+  "Teachers ask for leave in Me > Timetable and leave. The principal approves it, and the empty periods appear on the cover board straight away.": "اساتذہ \"میں > ٹائم ٹیبل اور چھٹی\" میں چھٹی مانگتے ہیں۔ پرنسپل منظور کرتے ہیں، اور خالی پیریڈ فوراً متبادل بورڈ پر آ جاتے ہیں۔",
+  "Lessons are planned for each day and recorded in step 2 of the teacher's Aaj screen, in one click when everyone met the objectives.": "اسباق ہر دن کے لیے طے ہوتے ہیں اور استاد کی \"آج\" اسکرین کے دوسرے مرحلے میں درج ہوتے ہیں، سب کے مقصد پورا کرنے پر ایک کلک میں۔",
+  "Ask in Talk > Requests. Learning questions go to the class teacher, fees to accounts and anything else to the principal.": "\"بات کریں > درخواستیں\" میں پوچھیں۔ پڑھائی کے سوال کلاس ٹیچر، فیس اکاؤنٹس اور باقی پرنسپل کے پاس جاتے ہیں۔",
+  "No tests coming up.": "کوئی ٹیسٹ نہیں آ رہا۔",
+  "I can answer questions about attendance, homework, cover, children falling behind, fees, leave, tests and parent queries. Try one of the suggestions.": "میں حاضری، ہوم ورک، متبادل، پیچھے رہ جانے والے بچوں، فیس، چھٹی، ٹیسٹ اور والدین کے سوالات کے بارے میں جواب دے سکتا ہوں۔ کوئی تجویز آزمائیں۔",
+  "Timetable and leave": "ٹائم ٹیبل اور چھٹی",
+  "Reminder sent": "یاد دہانی بھیج دی", "Every class": "ہر کلاس", "every number below comes from school records": "نیچے ہر عدد اسکول کے ریکارڈ سے ہے",
+  "Hover a KPI to see how it is worked out": "حساب دیکھنے کے لیے اشاریے پر ماؤس رکھیں", "The plan": "منصوبہ", "Learning gap": "تعلیمی کمی", "Baseline": "آغاز کی سطح",
+  "Strategies": "حکمت عملی", "Schedule": "شیڈول", "Review date": "جائزے کی تاریخ", "Progress against the baseline": "آغاز کے مقابلے میں پیش رفت", "No sessions logged yet.": "ابھی کوئی سیشن درج نہیں۔",
+  "Result": "نتیجہ", "Log session": "سیشن درج کریں", "Start": "آغاز", "Now": "ابھی", "Review decision": "جائزے کا فیصلہ",
+  "At the review, compare the latest result with the baseline and the target, then decide.": "جائزے پر تازہ نتیجہ آغاز اور ہدف سے ملائیں، پھر فیصلہ کریں۔",
+  "Continue": "جاری رکھیں", "Adapt": "بدلیں", "Close, target met": "بند کریں، ہدف پورا", "Refer to a specialist": "ماہر کے پاس بھیجیں", "Fraction strips, 15 minutes": "کسر کی پٹیاں، 15 منٹ",
+  "We lost the printed report. Can you send it again?": "ہم سے چھپی ہوئی رپورٹ گم ہو گئی۔ کیا دوبارہ بھیج سکتے ہیں؟", "Bus time": "بس کا وقت", "started": "شروع",
+  "Request": "درخواست",
+});
+PATTERNS.unshift(
+  [/^Children below the expected level of (\d+)%\. Each has the likely reasons and a suggested plan\.$/, (m) => `متوقع سطح ${m[1]}% سے کم بچے۔ ہر ایک کی ممکنہ وجوہات اور تجویز کردہ منصوبہ ساتھ ہے۔`],
+  [/^(.+) asks for leave on (.+)$/, (m) => `${tr(m[1])} نے ${tr(m[2])} کی چھٹی مانگی ہے`],
+  [/^Attendance, last (\d+) days$/, (m) => `حاضری، پچھلے ${m[1]} دن`],
+);
+PATTERNS.unshift(
+  [/^New red flag for you: (.+?)\. (.+)$/, (m) => `آپ کے لیے نیا انتباہ: ${tr(m[1])}۔ ${tr(m[2])}`],
+  [/^New red flag for you: (.+)$/, (m) => `آپ کے لیے نیا انتباہ: ${tr(m[1])}`],
+  [/^Homework past its checking deadline: (.+) \((.+)\)\. Please check it today\.$/, (m) => `ہوم ورک کی چیک کی تاریخ گزر گئی: ${tr(m[1])} (${tr(m[2])})۔ آج چیک کریں۔`],
+  [/^(.+) has missed (\d+) homework tasks in a row\. The school will be in touch\.$/, (m) => `${tr(m[1])} نے مسلسل ${m[2]} ہوم ورک نہیں کیے۔ اسکول رابطہ کرے گا۔`],
+  [/^(.+)'s latest (\w+) result was lower than usual\. The teacher will share a short plan\.$/, (m) => `${tr(m[1])} کا تازہ ${tr(m[2])} نتیجہ معمول سے کم تھا۔ استاد ایک مختصر منصوبہ بھیجیں گے۔`],
+  [/^(.+): (.+) not checked after (\d+) days$/, (m) => `${tr(m[1])}: ${tr(m[2])} ${m[3]} دن بعد بھی چیک نہیں ہوا`],
+  [/^Cover today: (.+), period (\d+) \(([\d:]+)\), (.+)\.$/, (m) => `آج متبادل: ${tr(m[1])}، پیریڈ ${m[2]} (${m[3]})، ${tr(m[4])}۔`],
+  [/^(.+) asked you to act: (.+)\.$/, (m) => `${tr(m[1])} نے آپ سے کارروائی کو کہا: ${tr(m[2])}۔`],
+  [/^For your information: (.+)\.$/, (m) => `آپ کی اطلاع کے لیے: ${tr(m[1])}۔`],
+  [/^New parent (request|complaint) about (.+): "(.+)"\. Please answer by (.+)\.$/, (m) => `${tr(m[2])} کے بارے میں والدین کی نئی ${m[1] === "complaint" ? "شکایت" : "درخواست"}: "${tr(m[3])}"۔ ${tr(m[4])} تک جواب دیں۔`],
+  [/^Your (request|complaint) "(.+)" went to (.+)\. You will hear back by (.+)\.$/, (m) => `آپ کی ${m[1] === "complaint" ? "شکایت" : "درخواست"} "${tr(m[2])}" ${tr(m[3])} کے پاس گئی۔ ${tr(m[4])} تک جواب آئے گا۔`],
+  [/^Reply about "(.+)" from (.+?): (.+)$/, (m) => `"${tr(m[1])}" کے بارے میں ${tr(m[2])} کا جواب: ${tr(m[3])}`],
+  [/^Reply about "(.+)": (.+)$/, (m) => `"${tr(m[1])}" کے بارے میں جواب: ${tr(m[2])}`],
+  [/^(.+) passed you a parent query: "(.+)"\. Please answer by (.+)\.$/, (m) => `${tr(m[1])} نے آپ کو والدین کا سوال بھیجا: "${tr(m[2])}"۔ ${tr(m[3])} تک جواب دیں۔`],
+  [/^Your query "(.+)" is now with (.+)\.$/, (m) => `آپ کا سوال "${tr(m[1])}" اب ${tr(m[2])} کے پاس ہے۔`],
+  [/^Parent (request|complaint) "(.+)" is past its answer date\. The principal has been told\.$/, (m) => `والدین کی ${m[1] === "complaint" ? "شکایت" : "درخواست"} "${tr(m[2])}" کی جواب کی تاریخ گزر گئی۔ پرنسپل کو بتا دیا گیا۔`],
+  [/^Please start a learning plan for (.+)\. The suggested plan is ready in Falling behind\.$/, (m) => `${tr(m[1])} کے لیے تعلیمی منصوبہ شروع کریں۔ تجویز کردہ منصوبہ "پیچھے رہ جانے والے" میں تیار ہے۔`],
+  [/^(.+) started a learning plan for (.+)\. Please review and approve it\.$/, (m) => `${tr(m[1])} نے ${tr(m[2])} کے لیے تعلیمی منصوبہ شروع کیا۔ جائزہ لے کر منظور کریں۔`],
+  [/^(.+)'s teacher has started a short learning plan\. (.+)$/, (m) => `${tr(m[1])} کے استاد نے ایک مختصر تعلیمی منصوبہ شروع کیا ہے۔ ${tr(m[2])}`],
+  [/^(.+) approved the learning plan for (.+)\.$/, (m) => `${tr(m[1])} نے ${tr(m[2])} کا تعلیمی منصوبہ منظور کیا۔`],
+  [/^The school would like to meet you about (.+)'s progress this week\. Please book a slot in the app\.$/, (m) => `اسکول اس ہفتے ${tr(m[1])} کی پیش رفت پر آپ سے ملنا چاہتا ہے۔ ایپ میں وقت بک کریں۔`],
+  [/^Add (.+) to a remedial class for (.+) this week\.$/, (m) => `اس ہفتے ${tr(m[1])} کو ${tr(m[2])} کی تلافی کلاس میں شامل کریں۔`],
+  [/^Please check "(.+)" for (.+) today\.$/, (m) => `آج ${tr(m[2])} کا "${tr(m[1])}" چیک کریں۔`],
+  [/^Please mark (.+) attendance now\.$/, (m) => `ابھی ${tr(m[1])} کی حاضری لگائیں۔`],
+  [/^Please complete today: (.+)\.$/, (m) => `آج مکمل کریں: ${tr(m[1])}۔`],
+  [/^[Aa] gap in (.+)$/, (m) => `${tr(m[1])} میں کمی`],
+  [/^(\d+)% in (.+) \((\w+)\) against a class average of (\d+)%$/, (m) => `${tr(m[2])} (${tr(m[3])}) میں ${m[1]}%، جبکہ کلاس کا اوسط ${m[4]}%`],
+  [/^Attendance (\d+)% over the last (\d+) school days$/, (m) => `پچھلے ${m[2]} اسکول کے دنوں میں حاضری ${m[1]}%`],
+  [/^(\d+) of (\d+) homework tasks not done$/, (m) => `${m[2]} میں سے ${m[1]} ہوم ورک نہیں کیے`],
+  [/^Latest test (\d+)%, (\d+) points below the earlier average$/, (m) => `تازہ ٹیسٹ ${m[1]}%، پہلے کے اوسط سے ${m[2]} پوائنٹس کم`],
+  [/^(\d+) behaviour notes? in the last 30 days$/, (m) => `پچھلے 30 دن میں رویّے کے ${m[1]} نوٹس`],
+  [/^Average (\d+)% with no single gap, steady attendance and homework$/, (m) => `اوسط ${m[1]}%، کوئی ایک کمی نہیں، حاضری اور ہوم ورک ٹھیک`],
+  [/^(.+) is at (\d+)% against an expected (\d+)%\. The clearest reason is (.+?): (.+)\.$/, (m) => `${tr(m[1])} ${m[2]}% پر ہے جبکہ متوقع ${m[3]}% ہے۔ سب سے واضح وجہ ${tr(m[4])} ہے: ${tr(m[5])}۔`],
+  [/^(.+) is at (\d+)% against an expected (\d+)%\.\s*$/, (m) => `${tr(m[1])} ${m[2]}% پر ہے جبکہ متوقع ${m[3]}% ہے۔`],
+  [/^Start with: (.+)\. Then: (.+)\. Review on (.+)\.$/, (m) => `آغاز: ${tr(m[1])}۔ پھر: ${tr(m[2])}۔ جائزہ ${tr(m[3])} کو۔`],
+  [/^Review on (.+): the next result in (.+) is compared with today's (\d+)%\.$/, (m) => `جائزہ ${tr(m[1])} کو: ${tr(m[2])} کا اگلا نتیجہ آج کے ${m[3]}% سے ملایا جائے گا۔`],
+  [/^Plan running since (.+)\. Review on (.+)\.$/, (m) => `منصوبہ ${tr(m[1])} سے جاری ہے۔ جائزہ ${tr(m[2])} کو۔`],
+  [/^The line to beat is (\d+)%\. Every mark was checked by a teacher\.$/, (m) => `ہدف کی حد ${m[1]}% ہے۔ ہر نمبر استاد نے چیک کیا۔`],
+  [/^(\d+)% now$/, (m) => `ابھی ${m[1]}%`],
+  [/^(\d+)% by (.+)$/, (m) => `${tr(m[2])} تک ${m[1]}%`],
+  [/^expected (\d+)%$/, (m) => `متوقع ${m[1]}%`],
+  [/^Ask (.+) to start the plan$/, (m) => `${tr(m[1])} سے منصوبہ شروع کرنے کو کہیں`],
+  [/^Ask (\S+)$/, (m) => (NAME[m[1]] ? `${NAME[m[1]]} سے کہیں` : null)],
+  [/^(.+)\. Told: (.+?)\.?$/, (m) => `${tr(m[1])}۔ بتایا گیا: ${tr(m[2])}`],
+  [/^(.+) \(app and WhatsApp\)$/, (m) => `${tr(m[1])} (ایپ اور واٹس ایپ)`],
+  [/^(.+) \(app\)$/, (m) => `${tr(m[1])} (ایپ)`],
+  [/^(.+)'s parents$/, (m) => `${tr(m[1])} کے والدین`],
+  [/^Passed to (.+)$/, (m) => `${tr(m[1])} کو بھیج دیا`],
+  [/^Approve the learning plan for (.+)$/, (m) => `${tr(m[1])} کا تعلیمی منصوبہ منظور کریں`],
+  [/^(.+) is falling behind, with no plan yet$/, (m) => `${tr(m[1])} پیچھے رہ گئے ہیں، ابھی منصوبہ نہیں`],
+  [/^Review due: (.+), (.+)$/, (m) => `جائزہ باقی: ${tr(m[1])}، ${tr(m[2])}`],
+  [/^Section head, Middle section: (.+)\.$/, (m) => `سیکشن ہیڈ، مڈل سیکشن: ${tr(m[1])}۔`],
+  [/^(.+), live\. Now: period (\d+) \(([\d:]+)\)\.$/, (m) => `${tr(m[1])}، براہ راست۔ ابھی: پیریڈ ${m[2]} (${m[3]})۔`],
+  [/^Class (\S+), period (\d+) \(([\d:]+)\): no teacher$/, (m) => `کلاس ${m[1]}، پیریڈ ${m[2]} (${m[3]}): کوئی استاد نہیں`],
+  [/^(.+) is away$/, (m) => `${tr(m[1])} غیر حاضر ہیں`],
+  [/^Cover: (.+)$/, (m) => `متبادل: ${tr(m[1])}`],
+  [/^Cover all (\d+)$/, (m) => `تمام ${m[1]} پُر کریں`],
+  [/^more than (\d+) days$/, (m) => `${m[1]} دن سے زیادہ`],
+  [/^(\d+) or more in a row$/, (m) => `مسلسل ${m[1]} یا زیادہ`],
+  [/^(\d+) days ago$/, (m) => `${m[1]} دن پہلے`],
+  [/^Due (.+)$/, (m) => `آخری تاریخ ${tr(m[1])}`],
+  [/^last (\d+) days$/, (m) => `پچھلے ${m[1]} دن`],
+  [/^past (\d+) days go to the principal$/, (m) => `${m[1]} دن سے زیادہ والے پرنسپل کے پاس جاتے ہیں`],
+  [/^with (.+)$/, (m) => (name(m[1]) ? `${name(m[1])} کے پاس` : null)],
+  [/^With (.+)$/, (m) => (name(m[1]) ? `${name(m[1])} کے پاس` : null)],
+  [/^answer by (.+)$/, (m) => `جواب ${tr(m[1])} تک`],
+  [/^Reply to (.+)$/, (m) => `${tr(m[1])} کو جواب`],
+  [/^Closed on (.+)\.$/, (m) => `${tr(m[1])} کو بند ہوا۔`],
+  [/^This goes to (.+?), (.+)\. You will hear back by (.+)\.$/, (m) => `یہ ${tr(m[1])} (${tr(m[2])}) کے پاس جائے گا۔ ${tr(m[3])} تک جواب آئے گا۔`],
+  [/^Sent to (.+)\. You will be told in the app and on WhatsApp when they answer\.$/, (m) => `${tr(m[1])} کو بھیج دیا۔ جواب آنے پر آپ کو ایپ اور واٹس ایپ پر بتایا جائے گا۔`],
+  [/^You rated this (\d) of 5\. Thank you\.$/, (m) => `آپ نے اسے 5 میں سے ${m[1]} دیا۔ شکریہ۔`],
+  [/^Sent by (.+?)\. Went to (.+?)(?:, (.+))?\.$/, (m) => `${tr(m[1])} نے بھیجا۔ ${tr(m[2])}${m[3] ? ` (${tr(m[3])})` : ""} کے پاس گیا۔`],
+  [/^(.+) replied\. The parent was told in the app\.$/, (m) => `${tr(m[1])} نے جواب دیا۔ والدین کو ایپ میں بتایا گیا۔`],
+  [/^(.+) replied\. The parent was told\.$/, (m) => `${tr(m[1])} نے جواب دیا۔ والدین کو بتایا گیا۔`],
+  [/^(.+) (?:replied|answered) and closed it\. The parent was told\.$/, (m) => `${tr(m[1])} نے جواب دے کر بند کیا۔ والدین کو بتایا گیا۔`],
+  [/^(.+) passed it to (.+)\.$/, (m) => `${tr(m[1])} نے ${tr(m[2])} کو بھیج دیا۔`],
+  [/^The parent rated the answer (\d) out of 5\.$/, (m) => `والدین نے جواب کو 5 میں سے ${m[1]} دیا۔`],
+  [/^Not answered in (\d+) days\. Escalated to (.+)\.$/, (m) => `${m[1]} دن میں جواب نہیں۔ ${tr(m[2])} کو بھیجا گیا۔`],
+  [/^Start (\d+)%$/, (m) => `آغاز ${m[1]}%`],
+  [/^Now (\d+)%$/, (m) => `ابھی ${m[1]}%`],
+  [/^Target (\d+)%$/, (m) => `ہدف ${m[1]}%`],
+  [/^\((\d+)% of the way to the target\)$/, (m) => `(ہدف کی طرف ${m[1]}% راستہ)`],
+  [/^Approved by (.+?)\.?$/, (m) => `${tr(m[1])} نے منظور کیا`],
+  [/^(.+) below the expected level$/, (m) => `${tr(m[1])} متوقع سطح سے کم`],
+  [/^(\d+)% in (.+) by the review$/, (m) => `جائزے تک ${tr(m[2])} میں ${m[1]}%`],
+  [/^(\d+)% in (.+)$/, (m) => `${tr(m[2])} میں ${m[1]}%`],
+  [/^(\d+)% average$/, (m) => `${m[1]}% اوسط`],
+  [/^At home: ten minutes on (.+) each evening with the worksheet the teacher sends\.$/, (m) => `گھر پر: ہر شام دس منٹ ${tr(m[1])} پر، استاد کی بھیجی ورک شیٹ کے ساتھ۔`],
+  [/^Show (\d+) more$/, (m) => `${m[1]} مزید دیکھیں`],
+  [/^(\d+) of (\d+) on target$/, (m) => `${m[2]} میں سے ${m[1]} ہدف پر`],
+  [/^([\d.]+) of (\d+)$/, (m) => `${m[2]} میں سے ${m[1]}`],
+  [/^(\d+) absent today out of (\d+) marked(?:: (.+))?\. (\d+) not marked yet\.$/, (m) => `آج ${m[2]} میں سے ${m[1]} غیر حاضر${m[3] ? `: ${tr(m[3])}` : ""}۔ ${m[4]} کی حاضری ابھی نہیں لگی۔`],
+  [/^(.+): (absent|not marked yet|in school) today, (\d+)% this month\.$/, (m) => `${tr(m[1])}: آج ${m[2] === "absent" ? "غیر حاضر" : m[2] === "in school" ? "اسکول میں" : "حاضری ابھی نہیں لگی"}، اس مہینے ${m[3]}%۔`],
+  [/^(\d+) periods have no teacher today: (.+)\.$/, (m) => `آج ${m[1]} پیریڈ میں استاد نہیں: ${tr(m[2])}۔`],
+  [/^(.+) period (\d+)$/, (m) => `${tr(m[1])} پیریڈ ${m[2]}`],
+  [/^(\d+) children are falling behind\. Lowest: (.+)\.$/, (m) => `${m[1]} بچے پیچھے رہ گئے ہیں۔ سب سے کم: ${tr(m[2])}۔`],
+  [/^(\d+) homework tasks are waiting to be checked\.$/, (m) => `${m[1]} ہوم ورک چیک ہونے کے منتظر ہیں۔`],
+  [/^(\d+) (?:voucher is|vouchers are) open: (.+)\.$/, (m) => `${m[1]} واؤچر باقی: ${tr(m[2])}۔`],
+  [/^(\w+ \d{4}), Rs ([\d,]+)$/, (m) => `${tr(m[1])}، ${m[2]} روپے`],
+  [/^(\d+) parent queries are waiting for an answer\.$/, (m) => `والدین کے ${m[1]} سوالات جواب کے منتظر ہیں۔`],
+  [/^(.+?(?:test|quiz)(?:: .+)?) on (\w+ \d+ \w+)$/, (m) => `${tr(m[1])}، ${tr(m[2])}`],
+  [/^The principal is (.+)\.$/, (m) => `پرنسپل ${tr(m[1])} ہیں۔`],
+  [/^(.+): (.+), due (.+)$/, (m) => `${tr(m[1])}: ${tr(m[2])}، آخری تاریخ ${tr(m[3])}`],
 );
 
 function name(s: string) {
@@ -508,19 +747,28 @@ export function tr(s: string): string {
 function core(k: string): string | null {
   if (!k || !has(k)) return null;
   if (UR[k]) return UR[k];
+  /* Lower-case copies of a phrase ("geometry", "small group of three...") use the same entry */
+  const cap = k[0].toUpperCase() + k.slice(1);
+  if (cap !== k && UR[cap]) return UR[cap];
   if (FRAG[k]) return FRAG[k];
   const nm = name(k); if (nm) return nm;
   const dt = date(k); if (dt) return dt;
-  for (const [re, f] of PATTERNS) { const m = k.match(re); if (m) return f(m); }
-  for (const sep of [" · ", ", ", ": "]) {
+  for (const [re, f] of PATTERNS) { const m = k.match(re); if (m) { const r = f(m); if (r) return r; } }
+  /* Several sentences: translate each one */
+  if (/[.!?] [A-Z]/.test(k)) {
+    const parts = k.split(/(?<=[.!?]) (?=[A-Z"])/);
+    const out = parts.map((x) => core(x));
+    if (out.some((x) => x !== null)) return out.map((x, i) => x ?? parts[i]).join(" ");
+  }
+  for (const sep of [" · ", "; ", ", ", ": "]) {
     if (!k.includes(sep)) continue;
     const parts = k.split(sep);
     const out = parts.map((p) => (has(p) ? core(p.trim()) : p));
-    if (out.some((x) => x !== null)) return out.map((x, i) => x ?? parts[i]).join(sep === ", " ? "، " : sep);
+    if (out.some((x) => x !== null)) return out.map((x, i) => x ?? parts[i]).join(sep === ", " ? "، " : sep === "; " ? "؛ " : sep);
   }
   /* leading or trailing punctuation around a phrase */
   const m = k.match(/^([·:.,(\s]+)?(.*?)([·:.,)\s!?]+)?$/);
-  if (m && (m[1] || m[3]) && m[2] && m[2] !== k) { const c = core(m[2]); if (c) return (m[1] ?? "") + c + (m[3] ?? ""); }
+  if (m && (m[1] || m[3]) && m[2] && m[2] !== k) { const c = core(m[2]); if (c) return (m[1] ?? "") + c + (m[3] ?? "").replace(/\./g, "۔"); }
   /* "Name's ..." */
   const pos = k.match(/^(.+)'s (.+)$/);
   if (pos) { const a = core(pos[1]), b = core(pos[2]); if (a && b) return `${a} کا ${b}`; }

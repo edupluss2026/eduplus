@@ -86,7 +86,7 @@ export function TeacherToday({ c }: { c: Ctx }) {
         ))}
       </nav>
       {d.nudges.some((n) => n.staffId === c.s.id && n.at === d.today) && (
-        <div className="callout warm"><BellRing size={17} /><span className="grow"><b>From your principal today</b>
+        <div className="callout warm"><BellRing size={17} /><span className="grow"><b>Reminders for you today</b>
           <ul className="nudges">{d.nudges.filter((n) => n.staffId === c.s.id && n.at === d.today).map((n) => <li key={n.id}>{n.text}</li>)}</ul>
         </span></div>
       )}

@@ -26,6 +26,7 @@ export function makeCtx(d: Db, s: NonNullable<Session>): Ctx {
     const me = staffOf(d, s.id);
     myName = me.name;
     if (role === "principal" || role === "coordinator") { campusIds = [me.campusId!]; classIds = d.classes.filter((c) => c.campusId === me.campusId).map((c) => c.id); }
+    if (role === "section") { campusIds = [me.campusId!]; classIds = d.classes.filter((c) => c.campusId === me.campusId && me.grades?.includes(c.grade)).map((c) => c.id); }
     if (role === "teacher" || role === "montessori") { campusIds = [me.campusId!]; classIds = d.classes.filter((c) => c.teacherId === me.id).map((c) => c.id); }
   }
   const studentIds = new Set(d.students.filter((x) => classIds.includes(x.classId) && (role !== "parent" || d.parents.find((p) => p.id === s.id)!.childIds.includes(x.id))).map((x) => x.id));
@@ -39,6 +40,7 @@ export function flagsFor(c: Ctx): Flag[] {
     if (role === "student") return false;
     if (role === "accounts") return f.cat === "Fees";
     if (role === "inclusion") return f.cat === "Wellbeing" || f.cat === "Academic";
+    if (role === "section") return (!!f.studentId && c.studentIds.has(f.studentId) && f.cat !== "Wellbeing" && f.cat !== "Fees") || f.owner === c.myName || (!!f.staffId && c.d.classes.some((k) => c.classIds.includes(k.id) && k.teacherId === f.staffId));
     if (role === "teacher" || role === "montessori") return (!!f.studentId && c.studentIds.has(f.studentId) && f.cat !== "Wellbeing") || f.owner === c.myName;
     /* Head office sees the network, but wellbeing concerns stay with the campus and the inclusion lead. */
     if (role === "office") return f.cat !== "Wellbeing";
@@ -59,5 +61,5 @@ export function plansFor(c: Ctx) {
   return c.d.plans.filter((p) => c.studentIds.has(p.studentId));
 }
 export const ROLE_LABEL: Record<Role, string> = {
-  office: "Head office", principal: "Principal", coordinator: "Coordinator", teacher: "Class teacher", montessori: "Montessori teacher", accounts: "Accounts", inclusion: "Inclusion lead", parent: "Parent", student: "Student",
+  office: "Head office", principal: "Principal", section: "Section head", coordinator: "Coordinator", teacher: "Class teacher", montessori: "Montessori teacher", accounts: "Accounts", inclusion: "Inclusion lead", parent: "Parent", student: "Student",
 };

@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Backpack, Building2, Calculator, ClipboardCheck, GraduationCap, HeartHandshake, Home, School, Sprout } from "lucide-react";
+import { ArrowRight, Backpack, Layers, Building2, Calculator, ClipboardCheck, GraduationCap, HeartHandshake, Home, School, Sprout } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { DEMO, setSession, type Role } from "@/lib/data";
 
 const ROLES: { role: Role; Icon: typeof Home; title: string; who: string; does: string; hot?: boolean }[] = [
   { role: "office", Icon: Building2, title: "Head office", who: "Amna Rehman, network director", does: "Every KPI across three campuses, what is escalated, and the settings.", hot: true },
   { role: "principal", Icon: School, title: "Principal", who: "Kashif Javed, Gulberg Campus", does: "One list of what needs you today: cover, leave, red flags, teachers.", hot: true },
+  { role: "section", Icon: Layers, title: "Section head", who: "Samina Malik, Middle section", does: "Children falling behind, learning plans to approve, and how each class is doing.", hot: true },
   { role: "coordinator", Icon: ClipboardCheck, title: "Coordinator", who: "Rizwana Kausar, Gulberg Campus", does: "Attendance, homework checking and teacher records for the campus." },
   { role: "teacher", Icon: GraduationCap, title: "Class teacher", who: "Sadia Anwar, Class 6-A Maths", does: "Today in four steps: attendance, lesson, homework, reports.", hot: true },
   { role: "montessori", Icon: Sprout, title: "Montessori teacher", who: "Hina Aslam, Montessori M1", does: "A flexible day plan, milestone observations and next week's supplies." },

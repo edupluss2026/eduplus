@@ -5,6 +5,7 @@ import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import { addDays, addPlanSession, campus, klass, mutate, nice, student, uid } from "@/lib/data";
 import { Box, Btn, Fld, Page, Table, Tag, Tile } from "./kit";
 import { canOpenPlan, plansFor, type Ctx } from "./scope";
+import { PlanProgress } from "./growth";
 
 export function Plans({ c }: { c: Ctx }) {
   const { d } = c;
@@ -64,6 +65,7 @@ export function PlanDetail({ c, id }: { c: Ctx; id: string }) {
   const decide = (status: typeof p.status, text: string) => mutate((x) => { const q = x.plans.find((y) => y.id === p.id)!; q.status = status; q.sessions.push({ date: x.today, note: text, score: "" }); if (status === "Active") q.review = addDays(x.today, 28); });
   return (
     <Page title={`${s.name}: ${p.area}`} sub={<>{klass(d, s.classId).name} · owner {p.owner} · started {nice(p.start)}</>} actions={<Link className="b-btn line" href="/app/plans"><ArrowLeft size={16} /> Plans</Link>}>
+      {p.source === "AI" && <div className="callout"><span>Started from the falling-behind analysis. <Link href={`/app/behind/${p.studentId}`}>See the analysis</Link></span></div>}
       {p.restricted && <div className="callout red"><ShieldAlert size={17} /><span>Restricted record. Kept apart from academic records, shared with consent, and every view is logged.</span></div>}
       <div className="grid2">
         <Box title="The plan">
@@ -80,6 +82,7 @@ export function PlanDetail({ c, id }: { c: Ctx; id: string }) {
           </div>
         </Box>
       </div>
+      <PlanProgress c={c} id={p.id} />
       {p.status !== "Closed" && (
         <Box title="Review decision">
           <p className="small muted">At the review, compare the latest result with the baseline and the target, then decide.</p>
