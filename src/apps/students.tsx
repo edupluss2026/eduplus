@@ -5,6 +5,7 @@ import { ArrowLeft, Lock } from "lucide-react";
 import { MILESTONES, attRate, campus, klass, level, maxOf, nice, parentOf, pct, reportFor, rs, staffOf, status, total, type Db, type Student } from "@/lib/data";
 import { Bar, Box, Page, Table, Tabs, Tag, Tile, Who } from "./kit";
 import { canOpenPlan, flagsFor, type Ctx } from "./scope";
+import { LearningRecord } from "./develop";
 
 export const lastTest = (d: Db, s: Student) => d.assessments.filter((a) => a.classId === s.classId && a.stage === "released").sort((a, b) => b.date.localeCompare(a.date))[0];
 export const hwRate = (d: Db, s: Student) => {
@@ -91,6 +92,7 @@ export function StudentProfile({ c, id }: { c: Ctx; id: string }) {
           </Box>
         </div>
       )}
+      {tab === "Learning" && <LearningRecord c={c} sid={s.id} />}
       {tab === "Learning" && tests.map((a) => (
         <Box key={a.id} title={`${a.title}: ${total(a, s.id)} of ${maxOf(a)}`} action={<span className="tiny muted">{nice(a.date)}</span>}>
           <Table rows={a.topics.map((t, i) => ({ t, i }))} rowKey={(r) => r.t.name} cols={[

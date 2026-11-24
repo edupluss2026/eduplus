@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { CheckCircle2, Clock, Info, PackagePlus } from "lucide-react";
-import { MILESTONES, THEMES, addDays, klass, mutate, nice, staffOf, uid, type ObsStatus } from "@/lib/data";
+import { MILESTONES, THEMES, addDays, coordinatorOf, klass, mutate, nice, uid, type ObsStatus } from "@/lib/data";
 import { Box, Btn, Page, Table, Tag, Tile } from "./kit";
 import type { Ctx } from "./scope";
 
@@ -101,7 +101,9 @@ export function WeekPrep({ c }: { c: Ctx }) {
   const w = WEEK[theme];
   const send = () => mutate((x) => {
     x.week = { theme, sent: true };
-    x.requests.unshift({ id: uid(), kind: "Supply", campusId: k.campusId, from: c.myName, subject: `Supplies for ${theme} week`, text: w.supplies, owner: staffOf(x, x.campuses.find((cp) => cp.id === k.campusId)!.principal).name, due: addDays(x.today, 3), status: "Open", replies: [] });
+    x.requests.unshift({ id: uid(), kind: "Supply", campusId: k.campusId, from: c.myName, subject: `Supplies for ${theme} week`, text: w.supplies, owner: coordinatorOf(x, k.campusId).name, due: addDays(x.today, 3), status: "Open", replies: [], opened: x.today,
+      items: theme === "Transport" ? [{ stockId: `sk-${k.campusId}-0`, qty: 6 }, { stockId: `sk-${k.campusId}-1`, qty: 40 }, { stockId: `sk-${k.campusId}-2`, qty: 13 }] : undefined });
+    x.nudges.unshift({ id: uid(), staffId: coordinatorOf(x, k.campusId).id, by: c.myName, text: `Supply request: Supplies for ${theme} week`, at: x.today });
   });
   return (
     <Page title="Next week" sub="Built from the annual curriculum, so the plan and the supply list are ready without rewriting them by hand.">
@@ -113,11 +115,11 @@ export function WeekPrep({ c }: { c: Ctx }) {
         <Box title="Supply request">
           <p className="small">{w.supplies}</p>
           {d.week.sent && d.week.theme === theme ? (
-            <div className="callout"><CheckCircle2 size={17} /><span>Sent to the section head. Track it under Requests.</span></div>
+            <div className="callout"><CheckCircle2 size={17} /><span>Sent to the academic coordinator. Track it under Supplies.</span></div>
           ) : (
             <Btn kind="ink" onClick={send}><PackagePlus size={16} /> Send supply request</Btn>
           )}
-          <div className="callout warm"><Info size={17} /><span>Teachers used to rewrite this list every week and chase the materials. Now it goes to the section head with an owner and a due date.</span></div>
+          <div className="callout warm"><Info size={17} /><span>Teachers used to rewrite this list every week and chase the materials. Now it goes to the academic coordinator, who checks the stock room.</span></div>
         </Box>
       </div>
       <p className="tiny muted">Week starting {nice(addDays(d.today, 7 - new Date(d.today).getDay() + 1))}.</p>

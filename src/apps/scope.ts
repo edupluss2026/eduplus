@@ -61,5 +61,5 @@ export function plansFor(c: Ctx) {
   return c.d.plans.filter((p) => c.studentIds.has(p.studentId));
 }
 export const ROLE_LABEL: Record<Role, string> = {
-  office: "Head office", principal: "Principal", section: "Section head", coordinator: "Coordinator", teacher: "Class teacher", montessori: "Montessori teacher", accounts: "Accounts", inclusion: "Inclusion lead", parent: "Parent", student: "Student",
+  office: "Head office", principal: "Principal", section: "Section head", coordinator: "Academic coordinator", teacher: "Class teacher", montessori: "Montessori teacher", accounts: "Accounts", inclusion: "Inclusion lead", parent: "Parent", student: "Student",
 };

@@ -871,3 +871,61 @@ button.q-c:hover { border-color: var(--violet); }
 
 .area-grid { align-items: start; }
 .grid22 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 18px; align-items: start; }
+
+/* ---------- Round 4: curriculum, observe, day plan, lesson plans, supplies ---------- */
+.app .cov { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.app .cov .bar { width: 90px; }
+.app .codes { display: flex; flex-wrap: wrap; gap: 4px; }
+.app .obj { display: grid; gap: 2px; min-width: 0; }
+.app .obj small { font-size: 12px; color: var(--muted); }
+.app .form-col { display: grid; gap: 12px; }
+.app .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; padding: 4px 0; }
+.app .check input { margin-top: 3px; }
+.app .notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.app .notes li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); }
+.app .notes li > span { display: grid; gap: 2px; min-width: 0; }
+.app .notes b { font-weight: 600; font-size: 14px; }
+.app .notes small { font-size: 12px; color: var(--muted); }
+.app .rec { display: grid; gap: 8px; }
+.app .rec > div { display: grid; grid-template-columns: 110px minmax(0, 1fr) 64px minmax(0, 1.2fr); gap: 10px; align-items: center; font-size: 14px; }
+.app .rec small { font-size: 12px; color: var(--muted); }
+.app .h3 { font-size: 14px; font-weight: 800; margin: 16px 0 8px; }
+.app .lesson-c { display: grid; gap: 12px; }
+.app .lesson-c.is-done { border-color: var(--mint); }
+.app .lesson-h { display: flex; gap: 14px; align-items: center; }
+.app .lesson-h .grow { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.app .lesson-h small { font-size: 12.5px; color: var(--muted); }
+.app .lesson-t { display: grid; place-items: center; min-width: 64px; padding: 8px; border-radius: 12px; background: var(--violet-soft); color: var(--violet-deep); }
+.app .lesson-t b { font-size: 16px; }
+.app .lesson-t small { font-size: 11px; color: var(--violet-deep); }
+.app .seg.mode { justify-self: start; }
+.app .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.app .grp { border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.app .grp small { font-size: 12px; color: var(--muted); }
+.app .grp p { margin: 4px 0 0; font-size: 13.5px; }
+.app .g-t { background: var(--pulse-soft); }
+.app .g-p { background: var(--sun-soft); }
+.app .g-e { background: var(--mint-soft); }
+.app .lesson-a .inp { flex: 1 1 180px; width: auto; }
+.app .sup-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto auto; gap: 8px; align-items: center; }
+.app .sup-row small { font-size: 12px; white-space: nowrap; }
+.app .icon-b { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--line); background: var(--white); }
+.app .sup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.app .sup-list > li { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; background: var(--white); }
+.app .sup-h { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.app .sup-h small { font-size: 12.5px; color: var(--muted); flex: 1; }
+.app .sup-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.app .sup-items li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.app .lp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.app .lp-f { display: grid; gap: 4px; align-content: start; padding: 10px 12px; border-radius: 12px; background: var(--paper, #f7f6fb); }
+.app .lp-f > span { font-size: 12px; font-weight: 800; color: var(--violet-deep); }
+.app .lp-f p { margin: 0; font-size: 14px; }
+.app .lp-main, .app .lp-prior, .app .lp-resources { grid-column: span 3; }
+.app .plain-l { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+@media (max-width: 720px) {
+  .app .groups, .app .lp-grid { grid-template-columns: minmax(0, 1fr); }
+  .app .lp-main, .app .lp-prior, .app .lp-resources { grid-column: auto; }
+  .app .rec > div { grid-template-columns: 90px minmax(0, 1fr) 56px; }
+  .app .rec > div small { grid-column: 1 / -1; }
+  .app .sup-row { grid-template-columns: minmax(0, 1fr) 70px; }
+}

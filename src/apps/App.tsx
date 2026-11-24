@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, BookOpen, CalendarDays, ClipboardList, CreditCard, FileBarChart2, GraduationCap, HeartHandshake, Home, Inbox, LayoutDashboard, MessageCircle,
-  School, Settings2, Sprout, User, UserSquare2, Users, Handshake,
+  NotebookPen, Package, School, Settings2, Sprout, User, UserSquare2, Users, Handshake,
 } from "lucide-react";
 import { behindList, inboxFor, nice, openFlags, staffOf, todaySlots, useDb, useSession } from "@/lib/data";
 import { Denied, Shell, type NavItem } from "./kit";
@@ -23,6 +23,7 @@ import { Competitions, MyTimetable, ParentActivities, Performance, Scorecard, Ti
 import { ReportView, Reports } from "./reports";
 import { AuditPage, BehaviourPage, StudentToday, WhatsAppPage } from "./extras";
 import { Ask, BehindDetail, CoverBoard, FallingBehind, Guide, HomeworkBoard, InboxPage, ParentQueries, QueryDesk, SectionToday, SentPage } from "./growth";
+import { AcademicToday, CurriculumPage, DayPlan, LessonPlans, ObservePage, PurchasesPage, StockPage, SuppliesPage } from "./develop";
 import { Certificate, ClassActivities, FeedbackPage, LeaderToday, MyClasses, OfficeOverview, ParentLogPage, Records, SettingsPage } from "./today";
 
 type Render = (c: Ctx, id?: string) => React.ReactNode;
@@ -66,6 +67,14 @@ const PAGES: Record<string, Render> = {
   certificate: (x, id) => <Certificate c={x} id={id ?? ""} />,
   observations: (x) => <Observations c={x} />,
   week: (x) => <WeekPrep c={x} />,
+  curriculum: (x) => <CurriculumPage c={x} />,
+  observe: (x) => <ObservePage c={x} />,
+  "day-plan": (x) => <DayPlan c={x} />,
+  "lesson-plans": (x, id) => <LessonPlans c={x} id={id} />,
+  supplies: (x) => <SuppliesPage c={x} />,
+  stock: (x) => <StockPage c={x} />,
+  purchases: (x) => <PurchasesPage c={x} />,
+  "school-day": (x) => <LeaderToday c={x} />,
 };
 
 function groups(c: Ctx): { home: Render; list: Group[] } {
@@ -79,39 +88,42 @@ function groups(c: Ctx): { home: Render; list: Group[] } {
       { label: "Overview", Icon: LayoutDashboard, tabs: [["", "Overview"], ["kpi", "Branch comparison"]], count: openFlags(d).filter((f) => f.escalated).length },
       { label: "School", Icon: School, tabs: [["admissions", "Admissions"], ["fees", "Fees"], ["campuses", "Results"]] },
       { label: "Teachers", Icon: UserSquare2, tabs: [["performance", "Performance"], ["pending", "Pending tasks"], ["homework-board", "Homework"], ["cover", "Cover board"], ["records", "Records"]] },
-      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["curriculum", "Curriculum"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]] },
       { label: "Parents", Icon: Handshake, tabs: [["parent-services", "Overview"], ["requests", "Queries"], ["parent-log", "Meetings and visits"]] },
       { label: "Reports", Icon: FileBarChart2, tabs: [["reports", "Reports"]] },
       { label: "Settings", Icon: Settings2, tabs: [["settings", "KPIs and alerts"], ["whatsapp", "WhatsApp"], ["sent", "Who was told"], ["audit", "Audit trail"]] },
     ] };
     case "principal": return { home: (x) => <LeaderToday c={x} />, list: [
       { label: "Aaj", Icon: Home, tabs: [["", "Today"], ["cover", "Cover board"]], count: mine + gaps },
-      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["homework-board", "Homework"], ["timetable", "Timetable"], ["performance", "Performance"], ["records", "Records"]] },
-      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]], count: open },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["homework-board", "Homework"], ["lesson-plans", "Lesson plans"], ["timetable", "Timetable"], ["performance", "Performance"], ["records", "Records"]] },
+      { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["curriculum", "Curriculum"], ["behaviour", "Behaviour"], ["exams", "Exams"], ["plans", "Support plans"]], count: open },
       { label: "Parents", Icon: Handshake, tabs: [["parent-services", "Overview"], ["requests", "Queries"], ["parent-log", "Meetings and visits"]] },
-      { label: "School", Icon: School, tabs: [["kpi", "KPIs"], ["admissions", "Admissions"], ["fees", "Fees"], ["reports", "Reports"], ["competitions", "Competitions"], ["sent", "Who was told"], ["audit", "Audit trail"]] },
+      { label: "School", Icon: School, tabs: [["kpi", "KPIs"], ["admissions", "Admissions"], ["fees", "Fees"], ["purchases", "Purchases"], ["stock", "Stock"], ["reports", "Reports"], ["competitions", "Competitions"], ["sent", "Who was told"], ["audit", "Audit trail"]], count: d.purchases.filter((p) => c.campusIds.includes(p.campusId) && p.status === "Waiting").length },
     ] };
     case "section": return { home: (x) => <SectionToday c={x} />, list: [
       { label: "Aaj", Icon: Home, tabs: [["", "Today"]] },
-      { label: "Students", Icon: Users, tabs: [["behind", "Falling behind"], ["plans", "Learning plans"], ["students", "Students"], ["flags", "Red flags"], ["behaviour", "Behaviour"]], count: behindList(d, c.studentIds).filter((b) => b.level === "Falling behind").length },
-      { label: "Teachers", Icon: UserSquare2, tabs: [["homework-board", "Homework"], ["pending", "Pending tasks"], ["records", "Records"]] },
+      { label: "Students", Icon: Users, tabs: [["behind", "Falling behind"], ["plans", "Learning plans"], ["students", "Students"], ["curriculum", "Curriculum"], ["flags", "Red flags"], ["behaviour", "Behaviour"]], count: behindList(d, c.studentIds).filter((b) => b.level === "Falling behind").length },
+      { label: "Teachers", Icon: UserSquare2, tabs: [["lesson-plans", "Lesson plans"], ["homework-board", "Homework"], ["pending", "Pending tasks"], ["records", "Records"]], count: d.lessonPlans.filter((p) => p.status === "Submitted" && c.classIds.includes(p.classId)).length },
       { label: "Parents", Icon: Handshake, tabs: [["requests", "Queries"]] },
     ] };
-    case "coordinator": return { home: (x) => <LeaderToday c={x} />, list: [
-      { label: "Aaj", Icon: Home, tabs: [["", "Today"]], count: mine },
+    case "coordinator": return { home: (x) => <AcademicToday c={x} />, list: [
+      { label: "Aaj", Icon: Home, tabs: [["", "Academic"], ["school-day", "School day"]], count: mine },
+      { label: "Curriculum", Icon: NotebookPen, tabs: [["curriculum", "Milestones"], ["lesson-plans", "Lesson plans"]] },
+      { label: "Supplies", Icon: Package, tabs: [["supplies", "Requests"], ["stock", "Stock"], ["purchases", "Purchases"]], count: d.requests.filter((r) => r.kind === "Supply" && c.campusIds.includes(r.campusId) && r.status === "Open").length },
       { label: "Teachers", Icon: UserSquare2, tabs: [["pending", "Pending tasks"], ["homework-board", "Homework"], ["cover", "Cover board"], ["records", "Records"], ["timetable", "Timetable"]] },
       { label: "Students", Icon: Users, tabs: [["flags", "Red flags"], ["behind", "Falling behind"], ["students", "Students"], ["behaviour", "Behaviour"], ["exams", "Exams"]], count: open },
     ] };
     case "teacher": return { home: (x) => <TeacherToday c={x} />, list: [
       { label: "Aaj", Icon: Home, tabs: [["", "Today"]] },
-      { label: "My class", Icon: GraduationCap, tabs: [["students", "Children"], ["behind", "Falling behind"], ["homework", "Homework"], ["exams", "Tests"], ["behaviour", "Behaviour"], ["flags", "Red flags"], ["plans", "Support"], ["class-activities", "Activities"]], count: open },
+      { label: "Planning", Icon: NotebookPen, tabs: [["day-plan", "Day plan"], ["lesson-plans", "Lesson plans"], ["curriculum", "Curriculum"], ["supplies", "Supplies"]] },
+      { label: "My class", Icon: GraduationCap, tabs: [["students", "Children"], ["observe", "Observe"], ["behind", "Falling behind"], ["homework", "Homework"], ["exams", "Tests"], ["behaviour", "Behaviour"], ["flags", "Red flags"], ["plans", "Support"], ["class-activities", "Activities"]], count: open },
       { label: "Parents", Icon: MessageCircle, tabs: [["messages", "Messages"], ["requests", "Queries"], ["meetings", "Meetings"], ["parent-log", "Meeting log"]], count: unread + d.requests.filter((r) => r.owner === c.myName && r.status !== "Resolved").length },
       { label: "Me", Icon: User, tabs: [["timetable", "Timetable and leave"], ["my-classes", "Extra classes"], ["performance", "My performance"], ["competitions", "Competitions"]] },
     ] };
     case "montessori": return { home: (x) => <Planner c={x} />, list: [
       { label: "Today's flow", Icon: CalendarDays, tabs: [["", "Today"]] },
       { label: "Children", Icon: Sprout, tabs: [["observations", "Observations"], ["students", "Children"]] },
-      { label: "Next week", Icon: ClipboardList, tabs: [["week", "Next week"]] },
+      { label: "Next week", Icon: ClipboardList, tabs: [["week", "Next week"], ["supplies", "Supplies"]] },
       { label: "Parents", Icon: MessageCircle, tabs: [["messages", "Messages"], ["requests", "Requests"]], count: unread },
     ] };
     case "accounts": return { home: (x) => <Fees c={x} />, list: [

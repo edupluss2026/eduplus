@@ -69,7 +69,7 @@ export type Plan = {
   sessions: { date: string; note: string; score: string }[];
 };
 export type Voucher = { id: string; studentId: string; month: string; amount: number; due: string; paid: number; method?: string; paidOn?: string; instalment?: boolean; reminders: number };
-export type Request = { id: string; kind: "Request" | "Complaint" | "Supply"; campusId: string; from: string; studentId?: string; subject: string; text: string; owner: string; due: string; status: "Open" | "In progress" | "Resolved"; replies: { by: string; text: string; at: string }[]; opened?: string; resolvedOn?: string; rating?: number;
+export type Request = { id: string; kind: "Request" | "Complaint" | "Supply"; campusId: string; from: string; studentId?: string; subject: string; text: string; owner: string; due: string; status: "Open" | "In progress" | "Resolved"; replies: { by: string; text: string; at: string }[]; opened?: string; resolvedOn?: string; rating?: number; items?: { stockId: string; qty: number }[];
   /* What the parent picked, which decides who answers, and the trail of who it passed through */
   topic?: string; trail?: { at: string; text: string }[] };
 export type Thread = { id: string; parentId: string; staffId: string; studentId: string; msgs: { from: "parent" | "staff"; text: string; at: string }[] };
@@ -94,6 +94,8 @@ export type Db = {
   classLogs: ClassLog[]; parentLogs: ParentLog[]; observations: Observation[]; feedbackEntries: FeedbackEntry[];
   staffAtt: Record<string, string>; syllabus: Record<string, { planned: number; covered: number }>; admTrend: Record<string, number[]>; tests: Test[];
   behaviour: Behaviour[]; audit: Audit[]; whatsapp: WaMsg[]; waOn: Record<string, boolean>;
+  /* Student development: objectives taught per class, notes on children, today's lesson plans, weekly lesson plans, the stock room */
+  taught: Record<string, string[]>; notes: Note[]; dayPlan: Record<string, DayEntry>; lessonPlans: LessonPlan[]; stock: StockItem[]; purchases: Purchase[];
 };
 
 /* ---------- Dates ---------- */
@@ -143,6 +145,7 @@ const CAMPUS_TONE: Record<string, { weak: number; spread: "Low" | "High"; shift:
 
 function seed(): Db {
   const d = seedRaw();
+  seedDev(d);
   scan(d);
   return d;
 }
@@ -532,12 +535,13 @@ function seedRaw(): Db {
     behaviour, audit, whatsapp: [], waOn: { Attendance: true, Homework: true, Results: true, Fees: true, "Daily report": false, School: true, Activity: false },
     v: VERSION, today, days, campuses, classes, staff, students, parents, att, assessments, homework, lessons, reports: [],
     flags, plans, vouchers, requests, threads, obs, planner, plannerHistory, week: { theme: THEMES[0], sent: false }, meetings, notices,
+    taught: {}, notes: [], dayPlan: {}, lessonPlans: [], stock: [], purchases: [],
   };
 }
 
 /* ---------- Store ---------- */
 const KEY = "ep.db";
-const VERSION = 9;
+const VERSION = 10;
 const listeners = new Set<() => void>();
 let cache: Db | null = null;
 const EMPTY = { v: 0 } as Db;
@@ -991,6 +995,7 @@ export function scan(d: Db) {
   };
   const prName = (cid: string) => staffOf(d, campus(d, cid).principal).name;
   const teacherOf = (classId: string) => staffOf(d, klass(d, classId).teacherId);
+  scanDev(d, raise);
 
   for (const s of d.students) {
     /* Repeated missing homework: to the principal, and the parent hears about it */
@@ -1193,6 +1198,9 @@ export function behind(d: Db, s: Student): BehindRow {
   if (hw.due && hw.done / hw.due < 0.75) reasons.push({ key: "hw", title: "Practice at home is not happening", evidence: `${hw.due - hw.done} of ${hw.due} homework tasks not done`, weight: hw.done / hw.due < 0.5 ? "High" : "Medium" });
   if (drop >= 8) reasons.push({ key: "drop", title: "Results are dropping", evidence: `Latest test ${tests[tests.length - 1].pct}%, ${drop} points below the earlier average`, weight: drop >= 15 ? "High" : "Medium" });
   if (cs) reasons.push({ key: "beh", title: "Attention or behaviour in class", evidence: `${cs} behaviour ${cs === 1 ? "note" : "notes"} in the last 30 days`, weight: cs >= 3 ? "High" : "Low" });
+  const grade = d.classes.find((k) => k.id === s.classId)?.grade;
+  const notYet = grade ? CURRICULUM.filter((o) => o.grade === grade && d.obs[s.id]?.[o.code] === "Not yet") : [];
+  if (notYet.length >= 2) reasons.push({ key: "obj", title: "Not yet secure on taught objectives", evidence: `Not yet on ${notYet.length} objectives: ${notYet.slice(0, 3).map((o) => o.code).join(", ")}`, weight: notYet.length >= 4 ? "High" : "Medium" });
   if (!reasons.length && avg < EXPECTED) reasons.push({ key: "pace", title: "A slower pace across subjects", evidence: `Average ${avg}% with no single gap, steady attendance and homework`, weight: "Medium" });
   const level = avg && (avg < EXPECTED - 12 || (avg < EXPECTED && drop >= 8)) ? "Falling behind" : avg && avg < EXPECTED ? "Watch" : "On track";
   return { s, avg, level, tests, subjects, topics, att, hw, concerns: cs, participation, reasons, drop };
@@ -1264,4 +1272,262 @@ export function planNow(d: Db, p: Plan) {
   const moved = goal === base ? 0 : Math.round(((now - base) / (goal - base)) * 100);
   const verdict = now >= goal ? "Target met: close the plan" : moved >= 40 ? "Improving: continue" : moved > 0 ? "Some progress: adapt the strategies" : "No change yet: change the plan or ask for help";
   return { base, now, goal, moved, verdict, points: [base, ...nums] };
+}
+
+/* ---------- Student development: curriculum, evidence, daily and weekly planning, supplies ---------- */
+/* Sample objectives for the demo, written in the style of stage-based learning objectives (Cambridge Primary and Lower Secondary)
+   and Pakistan's national curriculum. The school replaces them with its own scheme of work. */
+export type Objective = { code: string; subject: string; grade: Grade; week: number; strand: string; text: string };
+export const TERM = "Term 1";
+export const WEEK_NOW = 13;
+const OBJ_WEEKS = [3, 7, 11, 16];
+const OBJ: [Grade, string, string, [string, string][]][] = [
+  ["4", "English", "EN", [["Reading", "Reads a short story and retells the main events in order"], ["Writing", "Uses capital letters, full stops and question marks correctly"], ["Writing", "Writes a paragraph of five sentences on one topic"], ["Grammar", "Uses past and present tense correctly in speech and writing"]]],
+  ["4", "Urdu", "UR", [["Reading", "Reads a short passage aloud with correct pronunciation"], ["Writing", "Writes joined letters neatly with correct spacing"], ["Grammar", "Uses nouns and verbs correctly in simple sentences"], ["Writing", "Writes a short letter to a friend"]]],
+  ["4", "Maths", "MA", [["Number", "Reads and writes numbers up to 100,000"], ["Number", "Multiplies a 3-digit number by a 1-digit number"], ["Fractions", "Finds equivalent fractions using pictures"], ["Measurement", "Measures the perimeter of rectangles"]]],
+  ["4", "Science", "SC", [["Living things", "Names the parts of a plant and what each part does"], ["Matter", "Sorts materials as solid, liquid or gas"], ["Physics", "Describes how sound is made by vibration"], ["Physics", "Builds a simple circuit and explains why the bulb lights"]]],
+  ["4", "Social Studies", "SS", [["Geography", "Locates the provinces of Pakistan on a map"], ["Citizenship", "Explains the duties of a good citizen"], ["Geography", "Describes the main crops and industries of Punjab"], ["History", "Tells the story of the Pakistan Movement in simple words"]]],
+  ["6", "English", "EN", [["Comprehension", "Identifies the main idea and supporting details in a text"], ["Writing", "Writes a descriptive paragraph using adjectives and adverbs"], ["Grammar", "Uses active and passive voice correctly"], ["Writing", "Writes a formal letter with the correct layout"]]],
+  ["6", "Urdu", "UR", [["Reading", "Summarises a passage in own words"], ["Writing", "Writes an essay of 150 words with an introduction and conclusion"], ["Grammar", "Uses idioms and proverbs correctly in sentences"], ["Writing", "Writes an application to the principal"]]],
+  ["6", "Maths", "MA", [["Fractions", "Adds and subtracts fractions with different denominators"], ["Word problems", "Solves two-step word problems"], ["Decimals", "Converts between fractions, decimals and percentages"], ["Geometry", "Measures and draws angles with a protractor"]]],
+  ["6", "Science", "SC", [["Living things", "Explains that cells are the building blocks of living things"], ["Matter", "Describes the particle model of solids, liquids and gases"], ["Forces", "Explains balanced and unbalanced forces"], ["Earth and space", "Describes how the Earth's rotation causes day and night"]]],
+  ["6", "Social Studies", "SS", [["Geography", "Reads latitude and longitude on a map"], ["History", "Describes the Indus Valley Civilisation"], ["Citizenship", "Explains how a democratic government works"], ["Geography", "Describes the climate regions of Pakistan"]]],
+  ["8", "English", "EN", [["Reading", "Analyses a writer's choice of words and its effect"], ["Writing", "Writes an argument with reasons and evidence"], ["Grammar", "Uses reported speech correctly"], ["Speaking", "Gives a short presentation to the class"]]],
+  ["8", "Urdu", "UR", [["Poetry", "Explains the central idea of a poem"], ["Writing", "Writes a story with a clear beginning, middle and end"], ["Grammar", "Uses correct punctuation in long sentences"], ["Writing", "Writes a report on a school event"]]],
+  ["8", "Maths", "MA", [["Algebra", "Solves linear equations in one variable"], ["Number", "Works with ratios and direct proportion"], ["Geometry", "Finds the area of triangles and circles"], ["Data", "Draws and reads bar charts and pie charts"]]],
+  ["8", "Science", "SC", [["Living things", "Describes the human digestive and circulatory systems"], ["Matter", "Writes word equations for simple chemical reactions"], ["Physics", "Explains how light reflects and refracts"], ["Physics", "Explains how electricity is generated and used safely"]]],
+  ["8", "Social Studies", "SS", [["History", "Explains the causes and results of the War of 1857"], ["Citizenship", "Describes the main features of the 1973 Constitution"], ["Geography", "Explains how population growth affects resources"], ["Economy", "Describes Pakistan's trade with other countries"]]],
+];
+export const CURRICULUM: Objective[] = OBJ.flatMap(([grade, subject, ab, list]) => list.map(([strand, text], i) => ({ code: `${ab}${grade}.${i + 1}`, subject, grade, week: OBJ_WEEKS[i], strand, text })));
+export const objective = (code: string) => CURRICULUM.find((o) => o.code === code);
+export const objectivesFor = (grade: Grade, subject?: string) => CURRICULUM.filter((o) => o.grade === grade && (!subject || o.subject === subject));
+export function coverage(d: Db, classId: string, subject?: string) {
+  const k = klass(d, classId);
+  const due = objectivesFor(k.grade, subject).filter((o) => o.week <= WEEK_NOW);
+  const done = d.taught[classId] ?? [];
+  const missing = due.filter((o) => !done.includes(o.code));
+  return { due: due.length, taught: due.length - missing.length, pct: pct(due.length - missing.length, due.length), missing };
+}
+export function achieved(d: Db, classId: string, code: string) {
+  const kids = d.students.filter((s) => s.classId === classId);
+  const n = (st: ObsStatus) => kids.filter((s) => (d.obs[s.id]?.[code] ?? "Not assessed") === st).length;
+  return { size: kids.length, achieved: n("Achieved"), emerging: n("Emerging"), notYet: n("Not yet"), pct: pct(n("Achieved"), kids.length) };
+}
+export function toggleTaught(classId: string, code: string, by: string) {
+  mutate((d) => {
+    const l = (d.taught[classId] ??= []);
+    if (l.includes(code)) l.splice(l.indexOf(code), 1);
+    else { l.push(code); track(d, "Objective taught", `${klass(d, classId).name}: ${code} (${by})`); }
+  });
+}
+const OBS_ORDER: ObsStatus[] = ["Not assessed", "Not yet", "Emerging", "Achieved"];
+export function cycleObs(sid: string, key: string) {
+  mutate((d) => { const m = (d.obs[sid] ??= {}); const cur = m[key] ?? "Not assessed"; m[key] = OBS_ORDER[(OBS_ORDER.indexOf(cur) + 1) % OBS_ORDER.length]; });
+}
+
+/* Evidence: short notes on one child, kept in their learning record */
+export type Note = { id: string; studentId: string; by: string; date: string; kind: "Observation" | "Achievement" | "Concern"; text: string; code?: string; shared?: boolean };
+export function addNote(n: Omit<Note, "id" | "date">) {
+  mutate((d) => {
+    d.notes.unshift({ ...n, id: uid(), date: d.today });
+    const s = d.students.find((x) => x.id === n.studentId);
+    if (s && n.shared) d.notices.unshift({ id: uid(), parentId: s.parentId, text: `${n.kind === "Achievement" ? "Well done" : "A note"} from ${n.by} about ${s.name.split(" ")[0]}: ${n.text}`, at: d.today, kind: "Activity" });
+  });
+}
+
+/* Flexible daily plan: how each lesson today is taught, and what happened */
+export type DayMode = "Whole class" | "Groups" | "Individual";
+export type DayEntry = { mode: DayMode; status?: "Done" | "Partly" | "Moved"; note?: string };
+export const setDay = (key: string, patch: Partial<DayEntry>) => mutate((d) => { d.dayPlan[key] = { ...({ mode: "Whole class" } as DayEntry), ...d.dayPlan[key], ...patch }; });
+/** Three groups for one objective, from what was observed: extend, practise, and work with the teacher. */
+export function groupsFor(d: Db, classId: string, code: string) {
+  const kids = d.students.filter((s) => s.classId === classId);
+  const st = (s: Student) => d.obs[s.id]?.[code] ?? "Not assessed";
+  const low = new Set(behindList(d, kids.map((s) => s.id)).filter((b) => b.level === "Falling behind").map((b) => b.s.id));
+  return {
+    teacher: kids.filter((s) => st(s) === "Not yet" || low.has(s.id)),
+    practise: kids.filter((s) => !low.has(s.id) && (st(s) === "Emerging" || st(s) === "Not assessed")),
+    extend: kids.filter((s) => !low.has(s.id) && st(s) === "Achieved"),
+  };
+}
+
+/* Weekly lesson plans, in the common international layout:
+   objectives, success criteria, prior learning, starter, main, plenary, differentiation, resources, assessment for learning, homework, reflection */
+export type LessonPlan = {
+  id: string; staffId: string; classId: string; subject: string; week: string; title: string; objectives: string[]; success: string[];
+  prior: string; starter: string; main: string; plenary: string; support: string; core: string; challenge: string;
+  resources: string; afl: string; homework: string; reflection?: string;
+  status: "Draft" | "Submitted" | "Approved" | "Returned"; comment?: string; reviewedBy?: string; submitted?: string;
+};
+export const weekStart = (s: string, add = 0) => { const dt = new Date(s + "T12:00:00"); const day = (dt.getDay() + 6) % 7; return addDays(s, -day + add * 7); };
+/** Lesson plans go to the section head for their grades; otherwise to the academic coordinator, then the principal. */
+export function reviewerFor(d: Db, classId: string) {
+  const k = klass(d, classId);
+  return d.staff.find((s) => s.role === "section" && s.campusId === k.campusId && s.grades?.includes(k.grade))
+    ?? d.staff.find((s) => s.role === "coordinator" && s.campusId === k.campusId) ?? staffOf(d, campus(d, k.campusId).principal);
+}
+export const canDo = (text: string) => { const [v, ...rest] = text.split(" "); const base = v.endsWith("ies") ? v.slice(0, -3) + "y" : v.endsWith("s") ? v.slice(0, -1) : v; return `I can ${base.toLowerCase()} ${rest.join(" ").replace(/ and (draws|writes|explains|retells|reads|uses)\b/g, (_, w: string) => ` and ${w.slice(0, -1)}`)}`; };
+const RESOURCES: Record<string, string> = {
+  English: "Reader, word cards, mini whiteboards", Urdu: "Urdu reader, word cards, chart paper", Maths: "Fraction strip sets, geometry boxes, mini whiteboards",
+  Science: "Lab kit for the topic, worksheets, chart paper", "Social Studies": "Atlas, wall map, picture cards",
+};
+/** A first draft from the curriculum, so the teacher edits instead of writing from nothing. */
+export function draftLessonPlan(d: Db, staffId: string, classId: string, subject: string, week: string): LessonPlan {
+  const k = klass(d, classId);
+  const done = d.taught[classId] ?? [];
+  const next = objectivesFor(k.grade, subject).filter((o) => !done.includes(o.code)).slice(0, 2);
+  const objs = next.length ? next : objectivesFor(k.grade, subject).slice(-1);
+  const g = groupsFor(d, classId, objs[0].code);
+  const first = (l: Student[]) => l.slice(0, 4).map((s) => s.name.split(" ")[0]).join(", ");
+  const bank = ACTIVITY_BANK[objs[0].strand];
+  return {
+    id: uid(), staffId, classId, subject, week, title: `${subject}: ${objs[0].strand}`, objectives: objs.map((o) => o.code), success: objs.map((o) => canDo(o.text)),
+    prior: objectivesFor(k.grade, subject).filter((o) => done.includes(o.code) && !objs.includes(o)).slice(-1).map((o) => o.text)[0] ?? "Work from the previous year",
+    starter: "Five-minute recall quiz on last week's work, then share today's objective and success criteria.",
+    main: bank ? bank.join(". ") + "." : "Model the skill with one worked example, guided practice in pairs, then independent practice at three levels.",
+    plenary: "Exit ticket with two questions on the objective. Children rate their own confidence.",
+    support: g.teacher.length ? `Work with ${first(g.teacher)} at the teacher's table, with worked examples.` : "Worked examples on the table for anyone who needs them.",
+    core: "Guided practice in pairs, then the main task on their own.",
+    challenge: g.extend.length ? `Extension task for ${first(g.extend)}: explain the method to a partner and make up a question.` : "An open question for early finishers.",
+    resources: RESOURCES[subject] ?? "Textbook, worksheets", afl: "Questioning during practice, mini whiteboards, exit ticket.", homework: "One practice sheet on the objective, about 15 minutes.",
+    status: "Draft",
+  };
+}
+export function saveLessonPlan(p: LessonPlan, submit: boolean) {
+  mutate((d) => {
+    const i = d.lessonPlans.findIndex((x) => x.id === p.id);
+    const next = { ...p, status: submit ? "Submitted" as const : p.status === "Returned" ? "Returned" as const : "Draft" as const, submitted: submit ? d.today : p.submitted };
+    if (i >= 0) d.lessonPlans[i] = next; else d.lessonPlans.unshift(next);
+    if (submit) { const r = reviewerFor(d, p.classId); d.nudges.unshift({ id: uid(), staffId: r.id, by: staffOf(d, p.staffId).name, text: `Lesson plan to review: ${klass(d, p.classId).name}, ${p.title}, week of ${nice(p.week)}`, at: d.today }); }
+  });
+}
+export function reviewLessonPlan(id: string, by: string, ok: boolean, comment: string) {
+  mutate((d) => {
+    const p = d.lessonPlans.find((x) => x.id === id)!;
+    p.status = ok ? "Approved" : "Returned"; p.reviewedBy = by; p.comment = comment || undefined;
+    d.nudges.unshift({ id: uid(), staffId: p.staffId, by, text: ok ? `Your lesson plan was approved: ${p.title}, week of ${nice(p.week)}` : `Your lesson plan needs changes: ${p.title}. ${comment}`.trim(), at: d.today });
+    track(d, ok ? "Lesson plan approved" : "Lesson plan returned", `${klass(d, p.classId).name}: ${p.title}`);
+  });
+}
+
+/* Supplies: a request is checked against the stock room; what is missing is ordered, and the principal approves the purchase */
+export type StockItem = { id: string; campusId: string; name: string; unit: string; qty: number; reorder: number; cost: number };
+export type Purchase = { id: string; campusId: string; items: { stockId: string; qty: number }[]; cost: number; status: "Waiting" | "Approved" | "Declined"; by: string; at: string; requestId?: string; why: string };
+export const plural = (u: string) => (u === "box" ? "boxes" : `${u}s`);
+export const stockOf = (d: Db, id: string) => d.stock.find((s) => s.id === id)!;
+export const coordinatorOf = (d: Db, campusId: string) => d.staff.find((s) => s.role === "coordinator" && s.campusId === campusId) ?? staffOf(d, campus(d, campusId).principal);
+export const shortOf = (d: Db, r: Request) => (r.items ?? []).map((i) => ({ ...i, have: stockOf(d, i.stockId).qty })).filter((i) => i.have < i.qty);
+const tellByName = (d: Db, name: string, by: string, text: string) => { const s = d.staff.find((x) => x.name === name); if (s) d.nudges.unshift({ id: uid(), staffId: s.id, by, text, at: d.today }); };
+export function requestSupplies(fromId: string, items: { stockId: string; qty: number }[], subject: string, note: string) {
+  mutate((d) => {
+    const t = staffOf(d, fromId);
+    const co = coordinatorOf(d, t.campusId!);
+    const text = items.map((i) => `${i.qty} ${stockOf(d, i.stockId).name}`).join(", ") + (note ? `. ${note}` : "");
+    d.requests.unshift({ id: uid(), kind: "Supply", campusId: t.campusId!, from: t.name, subject, text, owner: co.name, due: addDays(d.today, 3), status: "Open", replies: [], opened: d.today, items });
+    d.nudges.unshift({ id: uid(), staffId: co.id, by: t.name, text: `Supply request: ${subject}`, at: d.today });
+  });
+}
+export function issueSupply(id: string, by: string) {
+  mutate((d) => {
+    const r = d.requests.find((x) => x.id === id)!;
+    for (const i of r.items ?? []) stockOf(d, i.stockId).qty -= i.qty;
+    r.status = "Resolved"; r.resolvedOn = d.today; r.replies.push({ by, text: "Issued from the stock room.", at: d.today });
+    tellByName(d, r.from, by, `Your supplies are ready to collect: ${r.subject}`);
+    track(d, "Supplies issued", r.subject);
+  });
+}
+export function orderSupply(id: string, by: string) {
+  mutate((d) => {
+    const r = d.requests.find((x) => x.id === id)!;
+    const items = shortOf(d, r).map((i) => ({ stockId: i.stockId, qty: Math.max(i.qty - i.have, stockOf(d, i.stockId).reorder) }));
+    const cost = items.reduce((n, i) => n + i.qty * stockOf(d, i.stockId).cost, 0);
+    d.purchases.unshift({ id: uid(), campusId: r.campusId, items, cost, status: "Waiting", by, at: d.today, requestId: r.id, why: `For ${r.from}: ${r.subject}` });
+    r.status = "In progress"; r.replies.push({ by, text: "Not enough in stock. Ordered and waiting for the principal's approval.", at: d.today });
+    tellByName(d, r.from, by, `Your supply request is being ordered: ${r.subject}`);
+    d.nudges.unshift({ id: uid(), staffId: campus(d, r.campusId).principal, by, text: `Purchase to approve: ${rs(cost)} for ${r.subject}`, at: d.today });
+  });
+}
+export function reorderStock(stockId: string, by: string) {
+  mutate((d) => {
+    const s = stockOf(d, stockId);
+    const qty = Math.max(s.reorder * 2 - s.qty, s.reorder);
+    d.purchases.unshift({ id: uid(), campusId: s.campusId, items: [{ stockId, qty }], cost: qty * s.cost, status: "Waiting", by, at: d.today, why: `Stock room: ${s.name} below the reorder level` });
+    d.nudges.unshift({ id: uid(), staffId: campus(d, s.campusId).principal, by, text: `Purchase to approve: ${rs(qty * s.cost)} for ${s.name}`, at: d.today });
+  });
+}
+export function decidePurchase(id: string, by: string, ok: boolean) {
+  mutate((d) => {
+    const p = d.purchases.find((x) => x.id === id)!;
+    p.status = ok ? "Approved" : "Declined";
+    const co = coordinatorOf(d, p.campusId);
+    d.nudges.unshift({ id: uid(), staffId: co.id, by, text: `Purchase ${ok ? "approved" : "declined"}: ${p.why}`, at: d.today });
+    track(d, ok ? "Purchase approved" : "Purchase declined", `${rs(p.cost)}: ${p.why}`);
+    if (!ok) return;
+    /* In the demo the order arrives at once, so the stock goes up and a waiting request can be issued */
+    for (const i of p.items) stockOf(d, i.stockId).qty += i.qty;
+    const r = p.requestId ? d.requests.find((x) => x.id === p.requestId) : undefined;
+    if (r && r.status !== "Resolved") {
+      for (const i of r.items ?? []) stockOf(d, i.stockId).qty -= i.qty;
+      r.status = "Resolved"; r.resolvedOn = d.today; r.replies.push({ by, text: "Purchase approved and delivered. Issued from the stock room.", at: d.today });
+      tellByName(d, r.from, by, `Your supplies are ready to collect: ${r.subject}`);
+    }
+  });
+}
+
+function seedDev(d: Db) {
+  const r = rng(424242);
+  const week = weekStart(d.today), next = weekStart(d.today, 1);
+  d.taught = {}; d.notes = []; d.dayPlan = {}; d.lessonPlans = []; d.purchases = [];
+  const gaps: Record<string, string[]> = { "lhr-8-a": ["SC8.3"], "khi-8-a": ["SC8.3", "MA8.3", "EN8.3"], "isb-4-a": ["EN4.3"], "khi-6-b": ["UR6.3"] };
+  for (const k of d.classes.filter((x) => x.grade !== "M1")) {
+    d.taught[k.id] = objectivesFor(k.grade).filter((o) => o.week <= WEEK_NOW && !(gaps[k.id] ?? []).includes(o.code)).map((o) => o.code);
+    for (const s of d.students.filter((x) => x.classId === k.id)) {
+      const m = (d.obs[s.id] ??= {});
+      for (const code of d.taught[k.id]) {
+        const x = r();
+        m[code] = x < 0.08 ? "Not assessed" : x < s.ab * 0.9 ? "Achieved" : x < s.ab + 0.18 ? "Emerging" : "Not yet";
+      }
+    }
+  }
+  const six = d.students.filter((s) => s.classId === "lhr-6-a");
+  const low = [...six].sort((a, b) => a.ab - b.ab);
+  for (const s of low.slice(0, 3)) d.obs[s.id]["MA6.1"] = "Not yet";
+  d.notes.push(
+    { id: "nt-1", studentId: six[0].id, by: "Sadia Anwar", date: d.today, kind: "Achievement", text: "Explained how to add 1/2 and 1/3 to the whole class.", code: "MA6.1", shared: true },
+    { id: "nt-2", studentId: low[0].id, by: "Sadia Anwar", date: addDays(d.today, -1), kind: "Concern", text: "Still adds the denominators. Needs fraction strips before the next test.", code: "MA6.1" },
+    { id: "nt-3", studentId: low[1].id, by: "Sadia Anwar", date: addDays(d.today, -2), kind: "Observation", text: "Works well in a pair, loses focus when working alone.", code: "MA6.2" },
+    { id: "nt-4", studentId: six[3].id, by: "Mehwish Tariq", date: addDays(d.today, -3), kind: "Achievement", text: "Wrote a clear formal letter with the right layout on the first try.", code: "EN6.4", shared: true },
+  );
+  const plan = (staffId: string, classId: string, subject: string, wk: string, status: LessonPlan["status"], extra: Partial<LessonPlan> = {}) => {
+    const p = draftLessonPlan(d, staffId, classId, subject, wk);
+    d.lessonPlans.push({ ...p, id: `lp-${classId}-${subject}-${wk}`.toLowerCase().replace(/[^a-z0-9-]/g, "-"), status, submitted: status === "Draft" ? undefined : addDays(d.today, -2), ...extra });
+  };
+  plan("s-t-lhr-6a", "lhr-6-a", "Maths", week, "Approved", { reviewedBy: "Samina Malik", reflection: "Most children met the first criterion. Six need fraction strips again on Monday." });
+  plan("s-t-lhr-3", "lhr-6-b", "English", week, "Approved", { reviewedBy: "Samina Malik" });
+  plan("s-t-lhr-3", "lhr-6-b", "English", next, "Submitted");
+  plan("s-t-lhr-4", "lhr-8-a", "Science", next, "Submitted");
+  plan("s-t-lhr-1", "lhr-4-a", "Science", next, "Returned", { reviewedBy: "Rizwana Kausar", comment: "Please add a support task for the children who missed the circuits lesson." });
+  const S: [string, string, number, number, number][] = [
+    ["Playdough tubs", "tub", 4, 6, 450], ["Tracing sheets", "sheet", 120, 50, 10], ["Paper plates", "plate", 60, 20, 15], ["Fraction strip sets", "set", 8, 10, 650],
+    ["Geometry boxes", "box", 30, 12, 900], ["Protractors", "piece", 12, 25, 120], ["Chart paper", "sheet", 140, 60, 25], ["Whiteboard markers", "piece", 48, 30, 90],
+    ["Poster paint sets", "set", 9, 5, 1200], ["Lab gloves", "pair", 60, 40, 35], ["AA batteries", "piece", 18, 24, 80], ["Copy books", "book", 400, 150, 60],
+  ];
+  d.stock = d.campuses.flatMap((c, ci) => S.map(([name, unit, qty, reorder, cost], i) => ({ id: `sk-${c.id}-${i}`, campusId: c.id, name, unit, qty: ci === 0 ? qty : Math.round(qty * (1.3 + ci * 0.2)), reorder, cost })));
+  const rq6 = d.requests.find((x) => x.id === "rq-6");
+  if (rq6) { rq6.owner = "Rizwana Kausar"; rq6.items = [{ stockId: "sk-lhr-0", qty: 6 }, { stockId: "sk-lhr-1", qty: 40 }]; rq6.opened = addDays(d.today, -1); }
+  d.requests.push(
+    { id: "rq-8", kind: "Supply", campusId: "lhr", from: "Sadia Anwar", subject: "Fraction strips and protractors for Class 6-A", text: "6 fraction strip sets, 26 protractors. For the fractions and angles lessons.", owner: "Rizwana Kausar", due: addDays(d.today, 2), status: "Open", replies: [], opened: d.today, items: [{ stockId: "sk-lhr-3", qty: 6 }, { stockId: "sk-lhr-5", qty: 26 }] },
+    { id: "rq-9", kind: "Supply", campusId: "lhr", from: "Nabeel Akhtar", subject: "Chart paper and markers for Class 4-A", text: "20 chart paper sheets, 10 whiteboard markers.", owner: "Rizwana Kausar", due: addDays(d.today, 3), status: "Open", replies: [], opened: d.today, items: [{ stockId: "sk-lhr-6", qty: 20 }, { stockId: "sk-lhr-7", qty: 10 }] },
+  );
+  d.purchases.push({ id: "pu-1", campusId: "lhr", items: [{ stockId: "sk-lhr-10", qty: 48 }], cost: 48 * 80, status: "Waiting", by: "Rizwana Kausar", at: addDays(d.today, -1), why: "Stock room: AA batteries below the reorder level" });
+}
+/** Stock below its reorder level raises a flag for the coordinator; it closes when the stock is back up. */
+function scanDev(d: Db, raise: (rule: string, f: Omit<Flag, "id" | "created" | "log" | "verified" | "status" | "rule">) => boolean) {
+  for (const s of d.stock ?? []) {
+    const rule = `stock:${s.id}`;
+    const open = d.flags.find((f) => f.rule === rule && f.status !== "Resolved");
+    if (s.qty < s.reorder) {
+      if (!d.flags.some((f) => f.rule === rule)) raise(rule, { cat: "School operations", campusId: s.campusId, title: `Low stock: ${s.name}`, evidence: [`${s.qty} ${plural(s.unit)} left, reorder level ${s.reorder}`], owner: coordinatorOf(d, s.campusId).name, due: addDays(d.today, 2), action: "Reorder from Supplies > Stock" });
+    } else if (open) { open.status = "Resolved"; open.closedOn = d.today; open.log.push({ at: d.today, by: "EduPulse", text: "Stock is back above the reorder level." }); }
+  }
 }

@@ -60,6 +60,51 @@ export const FLOWS: Record<string, { title: string; who: string; steps: [string,
       ["Did it help?", "On the review date the new result is compared with the start and the target. Continue, change or close."],
     ],
   },
+  curriculum: {
+    title: "Curriculum and milestones", who: "Teachers, section head, academic coordinator",
+    steps: [
+      ["One shared scheme of work", "Each grade has its objectives for every subject, with the week each one is taught."],
+      ["Teachers mark what is taught", "From the day plan or the curriculum screen, in one tap."],
+      ["Children are assessed on each one", "Not yet, emerging or achieved, child by child, from Observe."],
+      ["Gaps show up early", "Classes behind the scheme of work go to the coordinator, who reminds the teacher."],
+    ],
+  },
+  observe: {
+    title: "Observing and assessing children", who: "Teachers",
+    steps: [
+      ["Tap as you teach", "Move each child along an objective: not yet, emerging, achieved."],
+      ["Add a quick note", "An observation, an achievement or a concern, linked to the objective."],
+      ["Share the good news", "Tick share and the parent gets the note in the app and on WhatsApp."],
+      ["It feeds the analysis", "Objectives a child is not yet secure on show as a reason in Falling behind."],
+    ],
+  },
+  dayplan: {
+    title: "A flexible day plan", who: "Teachers",
+    steps: [
+      ["Your lessons for today", "Taken from the timetable, after cover and leave."],
+      ["The focus comes from the plan", "This week's lesson plan gives each lesson its objective."],
+      ["Choose how to teach it", "Whole class, groups or individual work. Groups are suggested from what you observed."],
+      ["Record what happened", "Done, partly or moved, with a note. Mark the objective taught when it is."],
+    ],
+  },
+  lessonplans: {
+    title: "Weekly lesson plans", who: "Teachers, section head, academic coordinator",
+    steps: [
+      ["A first draft in one click", "Objectives, success criteria, activities and groups come from the curriculum and your class records."],
+      ["Edit and submit", "Change anything, then submit. Middle section plans go to the section head; others to the academic coordinator."],
+      ["Approve or return", "The reviewer approves, or returns it with a comment. The teacher is told either way."],
+      ["Reflect after teaching", "A short reflection on what worked feeds next week's plan."],
+    ],
+  },
+  supplies: {
+    title: "Supplies and the stock room", who: "Teachers, academic coordinator, principal",
+    steps: [
+      ["The teacher asks", "Pick the items and quantities. The app shows what is in stock."],
+      ["The coordinator checks the stock room", "If everything is there, issue it. If not, order what is missing."],
+      ["The principal approves purchases", "Each order shows the items, the cost and who it is for."],
+      ["Everyone is told", "The teacher hears when supplies are ready. Low stock raises a flag for the coordinator."],
+    ],
+  },
   flags: {
     title: "Red flags", who: "Everyone with a list",
     steps: [
@@ -93,11 +138,11 @@ export function Guide() {
 }
 
 /* ---------- A small to-do list (same look as the principal's) ---------- */
-type Item = { key: string; tone: "bad" | "warn" | "ok"; title: ReactNode; sub?: ReactNode; act?: ReactNode };
-const Todo = ({ items, empty }: { items: Item[]; empty: string }) => !items.length
+export type Item = { key: string; tone: "bad" | "warn" | "ok"; title: ReactNode; sub?: ReactNode; act?: ReactNode };
+export const Todo = ({ items, empty }: { items: Item[]; empty: string }) => !items.length
   ? <div className="today-clear"><CheckCircle2 size={22} /><b>{empty}</b></div>
   : <ul className="todo">{items.map((i) => <li key={i.key} className={`todo-${i.tone}`}><span className="todo-dot" aria-hidden /><div className="todo-main"><b>{i.title}</b>{i.sub && <small>{i.sub}</small>}</div>{i.act && <div className="todo-act">{i.act}</div>}</li>)}</ul>;
-const Told = ({ text }: { text: string }) => <p className="told"><Send size={13} /> {text}</p>;
+export const Told = ({ text }: { text: string }) => <p className="told"><Send size={13} /> {text}</p>;
 
 /* ---------- Falling behind ---------- */
 const LEVEL_TONE = { "Falling behind": "bad", Watch: "warn", "On track": "ok" } as const;
