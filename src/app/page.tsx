@@ -58,6 +58,7 @@ export default function Home() {
             <a href="#exams">Exam intelligence</a>
             <a href="#support">Learning support</a>
             <a href="#trust">Trust</a>
+            <a href="/atlas">Ecosystem atlas</a>
           </nav>
           <Link className="btn btn-ink" href="/signin">Try the live demo</Link>
         </div>
@@ -271,7 +272,7 @@ export default function Home() {
         <div className="wrap">
           <div className="top">
             <div><Logo light /><p style={{ marginTop: 14, maxWidth: "26em" }}>An intelligent school platform for academic growth, parent engagement, inclusive learning and institutional insight.</p></div>
-            <div><h4>Platform</h4><ul><li><a href="#platform">How it works</a></li><li><a href="#modules">Modules</a></li><li><a href="#exams">Exam intelligence</a></li><li><a href="#support">Learning support</a></li></ul></div>
+            <div><h4>Platform</h4><ul><li><a href="#platform">How it works</a></li><li><a href="#modules">Modules</a></li><li><a href="#exams">Exam intelligence</a></li><li><a href="#support">Learning support</a></li><li><a href="/atlas">Ecosystem atlas</a></li></ul></div>
             <div><h4>For</h4><ul><li><Link href="/signin">Head office</Link></li><li><Link href="/signin">Teachers</Link></li><li><Link href="/signin">Parents</Link></li></ul></div>
             <div><h4>Modules</h4><ul>{MODULES.slice(0, 6).map(([, t]) => <li key={t}>{t}</li>)}</ul></div>
           </div>

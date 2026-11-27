@@ -36,6 +36,7 @@ export default function SignIn() {
           <li><b style={{ color: "var(--white)" }}>3.</b> Parent: read today&apos;s report in Urdu, see the topic results, pay a fee.</li>
           <li><b style={{ color: "var(--white)" }}>4.</b> Head office: see it all roll up across three campuses.</li>
         </ol>
+        <a href="/atlas" style={{ color: "var(--white)", position: "relative", zIndex: 1, fontWeight: 600 }}>Ecosystem Atlas: how every stakeholder connects &rarr;</a>
       </div>
       <main className="signin-main">
         <h2>Sign in as</h2>
